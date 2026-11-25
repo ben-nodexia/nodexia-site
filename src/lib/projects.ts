@@ -41,8 +41,8 @@ export const PROJECTS: Project[] = [
     description: "Notre jeu 2D : crée ton personnage, traverse la RDC en 140 niveaux (de Goma au Cœur de l'Ombre) et joue avec tes amis en ligne par un simple lien.",
     tags: ['Jeu 2D', '140 niveaux', 'Multijoueur', 'Web · Android · Windows'],
     status: 'en-ligne',
-    url: 'https://mboka-kivu.web.app/telecharger/',
-    image: 'https://mboka-kivu.web.app/partage.png',
+    url: '/projets/mboka',
+    image: '/projets/mboka/mboka-800.webp',
     icon: 'game',
   },
   {
