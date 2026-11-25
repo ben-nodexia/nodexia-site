@@ -1,0 +1,17 @@
+rules_version = '2';
+// Le site peut seulement AJOUTER une inscription à la newsletter (jamais lire, modifier ou supprimer).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /newsletter/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['email', 'sent', 'timestamp'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.resource.data.sent == false
+        && request.resource.data.timestamp == request.time;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

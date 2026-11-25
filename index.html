@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Nodexia — Sites web, applications et systèmes en ligne</title>
+    <meta name="description" content="Nodexia crée et améliore vos sites web, boutiques en ligne, applications mobiles et systèmes sur mesure. Devis gratuit, commande sur WhatsApp. Rendre vos rêves réalité." />
+    <meta name="author" content="Nodexia" />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+
+    <!-- Favicons & applications -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#131314" />
+    <!-- Thème : sombre par défaut, choix mémorisé. Appliqué avant l'affichage (pas de flash). -->
+    <script>
+      (function () {
+        var t = "dark";
+        try { t = localStorage.getItem("nodexia-theme") || "dark"; } catch (e) {}
+        document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+        if (t === "light") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#e9e6e0");
+      })();
+    </script>
+
+    <!-- Open Graph (WhatsApp, Facebook, LinkedIn, Telegram…) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Nodexia" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:title" content="Nodexia — Rendre vos rêves réalité" />
+    <meta property="og:description" content="Sites web • Boutiques en ligne • Applications • Systèmes sur mesure. Devis gratuit sur WhatsApp." />
+    <meta property="og:image" content="%VITE_SITE_URL%/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Logo Nodexia : une souris d'ordinateur au-dessus du mot NODEXIA" />
+
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Nodexia — Rendre vos rêves réalité" />
+    <meta name="twitter:description" content="Sites web • Boutiques en ligne • Applications • Systèmes sur mesure. Devis gratuit sur WhatsApp." />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/twitter-card.png" />
+    <meta name="twitter:image:alt" content="Logo Nodexia" />
+
+    <!-- Polices de la charte -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&family=Quicksand:wght@400;700&family=Caveat+Brush&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

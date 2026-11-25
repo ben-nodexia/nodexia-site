@@ -1,0 +1,214 @@
+/* ============================================================
+   Nodexia — thème unique (charte graphique)
+   Montserrat Black (titres) · Quicksand (texte) · Caveat Brush (accents)
+   Style « sticker » : coins arrondis, contours épais, double contour au survol.
+
+   Deux ambiances, sombre par défaut. Pour changer les couleurs du site,
+   il suffit de modifier les variables des blocs [data-theme] ci-dessous.
+   ============================================================ */
+@import "tailwindcss";
+
+/* ---------- Sombre (par défaut) : charbon + blanc cassé, pas de blanc pur ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --nx-ink: #e8e4de;        /* texte, contours, boutons pleins */
+  --nx-paper: #1c1c1e;      /* cartes, champs */
+  --nx-mist: #131314;       /* fond de page */
+  --nx-shadow-color: #000000;
+  --nx-invert-bg: #26262a;  /* blocs mis en avant (carte « populaire », newsletter…) */
+  --nx-invert-fg: #e8e4de;
+  --nx-footer-bg: #0c0c0d;
+  --nx-footer-fg: #d6d1ca;
+  --nx-muted-mix: 66%;
+  /* Palette de couleurs : corail, soleil, menthe, ciel, violet */
+  --nx-c1: #ff7a6b;
+  --nx-c2: #ffc857;
+  --nx-c3: #4fd1a1;
+  --nx-c4: #5ab8ff;
+  --nx-c5: #a78bfa;
+}
+
+/* ---------- Clair : gris chaud adouci, pas de blanc éclatant ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --nx-ink: #161616;
+  --nx-paper: #f6f4f0;
+  --nx-mist: #e9e6e0;
+  --nx-shadow-color: #161616;
+  --nx-invert-bg: #161616;
+  --nx-invert-fg: #f1eee9;
+  --nx-footer-bg: #161616;
+  --nx-footer-fg: #e4e0d9;
+  --nx-muted-mix: 70%;
+  --nx-c1: #f2604f;
+  --nx-c2: #f5b731;
+  --nx-c3: #2fbf8a;
+  --nx-c4: #3a9eeb;
+  --nx-c5: #8b6cf0;
+}
+
+:root {
+  /* Polices */
+  --nx-on-tone: #151515; /* texte posé sur une couleur de la palette */
+
+  --nx-font-display: "Montserrat", system-ui, sans-serif; /* titres, 900, capitales */
+  --nx-font-body: "Quicksand", system-ui, sans-serif;     /* texte courant, 400/700 */
+  --nx-font-accent: "Caveat Brush", cursive;              /* slogans, citations (rare) */
+
+  /* Rayons */
+  --nx-radius-sm: 12px;
+  --nx-radius: 20px;
+  --nx-radius-lg: 32px;
+  --nx-radius-pill: 999px;
+
+  /* Contours */
+  --nx-stroke: 3px;
+  --nx-stroke-bold: 4px;
+  --nx-halo: 4px; /* contour intermédiaire du double contour (couleur du fond) */
+
+  /* Ombres « sticker » */
+  --nx-shadow: 5px 5px 0 var(--nx-shadow-color);
+  --nx-double: 0 0 0 var(--nx-halo) var(--nx-mist), 0 0 0 calc(var(--nx-halo) + var(--nx-stroke)) var(--nx-ink);
+  --nx-double-invert: 0 0 0 var(--nx-halo) var(--nx-invert-bg), 0 0 0 calc(var(--nx-halo) + var(--nx-stroke)) var(--nx-invert-fg);
+}
+
+/* Les mêmes valeurs, exposées à Tailwind (bg-ink, text-paper, font-display…) */
+@theme inline {
+  --color-ink: var(--nx-ink);
+  --color-paper: var(--nx-paper);
+  --color-mist: var(--nx-mist);
+  --color-coral: var(--nx-c1);
+  --color-sun: var(--nx-c2);
+  --color-mint: var(--nx-c3);
+  --color-sky: var(--nx-c4);
+  --color-violet: var(--nx-c5);
+  --font-display: var(--nx-font-display);
+  --font-sans: var(--nx-font-body);
+  --font-accent: var(--nx-font-accent);
+  --radius-sticker: 20px;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: var(--nx-font-body);
+  background: var(--nx-mist);
+  color: var(--nx-ink);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .25s ease, color .25s ease;
+}
+::selection { background: var(--nx-c2); color: var(--nx-on-tone); }
+
+/* ---------- Couleurs : ajouter nx-tone-1 … nx-tone-5 sur un élément ou un parent ---------- */
+.nx-tone-1 { --tone: var(--nx-c1); --tone-fg: var(--nx-on-tone); }
+.nx-tone-2 { --tone: var(--nx-c2); --tone-fg: var(--nx-on-tone); }
+.nx-tone-3 { --tone: var(--nx-c3); --tone-fg: var(--nx-on-tone); }
+.nx-tone-4 { --tone: var(--nx-c4); --tone-fg: var(--nx-on-tone); }
+.nx-tone-5 { --tone: var(--nx-c5); --tone-fg: var(--nx-on-tone); }
+.nx-fill { background: var(--tone, var(--nx-ink)); color: var(--tone-fg, var(--nx-paper)); }
+.nx-text-tone { color: var(--tone, var(--nx-ink)); }
+/* En mode clair, texte coloré assombri pour rester lisible sur fond clair */
+:root[data-theme="light"] .nx-text-tone { color: color-mix(in srgb, var(--tone, var(--nx-ink)) 62%, #000); }
+.nx-border-tone { border-color: var(--tone, var(--nx-ink)) !important; }
+
+/* Afficher un élément selon le thème (ex. logo clair / logo sombre) */
+:root[data-theme="light"] .nx-only-dark,
+:root:not([data-theme="light"]) .nx-only-light { display: none !important; }
+
+/* ---------- Typographie ---------- */
+.nx-title {
+  font-family: var(--nx-font-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  line-height: 1.08;
+}
+.nx-accent { font-family: var(--nx-font-accent); font-weight: 400; letter-spacing: .5px; text-transform: none; }
+
+/* Étiquette de section */
+.nx-chip {
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .35rem 1rem;
+  border: var(--nx-stroke) solid var(--nx-ink);
+  border-radius: var(--nx-radius-pill);
+  background: var(--tone, var(--nx-paper));
+  color: var(--tone-fg, var(--nx-ink));
+  font-family: var(--nx-font-display); font-weight: 900; font-size: .75rem;
+  text-transform: uppercase; letter-spacing: 2px;
+}
+
+/* ---------- Cartes ---------- */
+.nx-card {
+  background: var(--nx-paper);
+  border: var(--nx-stroke) solid var(--nx-ink);
+  border-radius: var(--nx-radius);
+  box-shadow: var(--nx-shadow);
+  transition: transform .2s ease, box-shadow .2s ease, background-color .25s ease;
+}
+.nx-card-hover:hover { transform: translate(-2px, -2px); border-color: var(--tone, var(--nx-ink)); box-shadow: 0 0 0 var(--nx-halo) var(--nx-mist), 0 0 0 calc(var(--nx-halo) + var(--nx-stroke)) var(--tone, var(--nx-ink)), 9px 9px 0 3px var(--nx-shadow-color); }
+.nx-card-ink { background: var(--nx-invert-bg); color: var(--nx-invert-fg); border-color: var(--nx-invert-fg); }
+
+/* Pastille d'icône */
+.nx-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 3.25rem; height: 3.25rem;
+  border-radius: var(--nx-radius-sm);
+  background: var(--tone, var(--nx-ink)); color: var(--tone-fg, var(--nx-paper));
+  box-shadow: var(--nx-double);
+}
+.nx-card-ink .nx-icon { background: var(--tone, var(--nx-invert-fg)); color: var(--tone-fg, var(--nx-invert-bg)); box-shadow: var(--nx-double-invert); }
+
+/* ---------- Boutons ---------- */
+.nx-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  padding: .85rem 1.6rem;
+  border: var(--nx-stroke-bold) solid var(--nx-ink);
+  border-radius: var(--nx-radius-pill);
+  font-family: var(--nx-font-display); font-weight: 900;
+  text-transform: uppercase; letter-spacing: 2px; font-size: .85rem;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, color .15s ease;
+}
+.nx-btn:hover { box-shadow: var(--nx-double); transform: translateY(-2px); }
+.nx-btn:active { transform: translateY(0); box-shadow: none; }
+.nx-btn:focus-visible, .nx-input:focus-visible { outline: none; box-shadow: var(--nx-double); }
+.nx-btn-primary { background: var(--tone, var(--nx-c2)); color: var(--nx-on-tone); }
+.nx-btn-ghost { background: var(--nx-paper); color: var(--nx-ink); }
+.nx-btn-invert { background: var(--nx-invert-fg); color: var(--nx-invert-bg); border-color: var(--nx-invert-fg); }
+.nx-btn-invert:hover { box-shadow: var(--nx-double-invert); }
+.nx-btn[aria-disabled="true"] { opacity: .55; cursor: default; pointer-events: none; }
+
+/* ---------- Champs ---------- */
+.nx-input {
+  width: 100%;
+  padding: .85rem 1rem;
+  background: var(--nx-paper); color: var(--nx-ink);
+  border: var(--nx-stroke) solid var(--nx-ink);
+  border-radius: var(--nx-radius-sm);
+  font-family: var(--nx-font-body); font-size: 1rem;
+  transition: box-shadow .15s ease;
+}
+.nx-card-ink .nx-input { border-color: var(--nx-invert-fg); }
+.nx-input::placeholder { color: color-mix(in srgb, var(--nx-ink) 50%, transparent); }
+
+/* ---------- Pied de page ---------- */
+.nx-footer { background: var(--nx-footer-bg); color: var(--nx-footer-fg); }
+.nx-footer .nx-muted-dark { color: color-mix(in srgb, var(--nx-footer-fg) 70%, transparent); }
+
+/* ---------- Divers ---------- */
+.nx-dots {
+  background-image: radial-gradient(var(--nx-ink) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  opacity: .07;
+}
+.nx-muted { color: color-mix(in srgb, var(--nx-ink) var(--nx-muted-mix), transparent); }
+.nx-muted-dark { color: color-mix(in srgb, var(--nx-invert-fg) 72%, transparent); }
+
+@keyframes nx-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(1deg); } }
+.nx-float { animation: nx-float 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .nx-float { animation: none; } html { scroll-behavior: auto; } }
+
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--nx-mist); }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--nx-ink) 55%, transparent); border-radius: 999px; border: 2px solid var(--nx-mist); }
