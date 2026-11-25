@@ -1,6 +1,6 @@
 import { BRAND, whatsappLink } from '../lib/brand';
 import Logo from './Logo';
-import { InstagramIcon, FacebookIcon, WhatsAppIcon } from './SocialIcons';
+import { InstagramIcon, FacebookIcon, WhatsAppIcon, GitHubIcon } from './SocialIcons';
 
 const services = ['Sites vitrine', 'Boutiques en ligne', 'Applications mobiles', 'Applications web', 'Systèmes sur mesure', 'Maintenance'];
 const navigation = [
@@ -14,6 +14,7 @@ const navigation = [
 const socials = [
   { label: 'Instagram', href: BRAND.instagram.url, icon: <InstagramIcon /> },
   { label: 'Facebook', href: BRAND.facebook.url, icon: <FacebookIcon /> },
+  { label: 'GitHub', href: BRAND.github.url, icon: <GitHubIcon /> },
   { label: 'Chaîne WhatsApp', href: BRAND.whatsappChannel, icon: <WhatsAppIcon /> },
 ];
 

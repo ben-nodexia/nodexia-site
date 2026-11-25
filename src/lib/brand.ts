@@ -12,6 +12,7 @@ export const BRAND = {
   // ⚠ Chaîne WhatsApp : ancienne chaîne BEN BUSINESS, à remplacer.
   instagram: { url: 'https://www.instagram.com/nodexia_pro', handle: '@nodexia_pro' },
   facebook: { url: 'https://www.facebook.com/nodexiabuild', handle: '@nodexiabuild' },
+  github: { url: 'https://github.com/ben-nodexia', handle: 'ben-nodexia' },
   hours: '7j/7 — 8h à 23h',
 };
 
