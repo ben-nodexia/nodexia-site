@@ -15,7 +15,7 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
     <article className={`nx-card nx-card-hover overflow-hidden flex flex-col ${tone(index + 2)}`}>
       <div className={`relative bg-mist border-b-[3px] border-ink flex items-center justify-center overflow-hidden ${project.image ? 'aspect-[16/10]' : 'h-44'}`}>
         {project.image ? (
-          <img src={project.image} alt="" width={800} height={500} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+          <img src={project.image} alt={`${project.title} — ${project.category}`} width={800} height={500} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
         ) : (
           <>
             <div className="absolute inset-0 nx-dots" aria-hidden="true" />

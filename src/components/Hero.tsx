@@ -58,7 +58,7 @@ export default function Hero() {
         </div>
 
         <div className="flex justify-center">
-          <Logo alt="" className="w-full max-w-[460px] nx-float" width={460} height={392} />
+          <Logo alt={`${BRAND.name} — ${BRAND.slogan}`} className="w-full max-w-[460px] nx-float" width={460} height={392} />
         </div>
       </div>
     </section>
