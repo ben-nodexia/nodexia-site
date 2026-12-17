@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /mail
+Disallow: /mail/
 
-Sitemap: https://nodexia.web.app/sitemap.xml
+Sitemap: https://nodexia.cv/sitemap.xml

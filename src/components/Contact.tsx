@@ -38,8 +38,8 @@ function ContactCard({ href, icon, title, value, note, t = 0 }: { href?: string;
   );
 }
 
-// Envoi par e-mail : script PHP hébergé sur alwaysdata (SMTP), voir ~/projets/nodexia/emails.
-const URL_CONTACT = 'https://benedictmn.alwaysdata.net/nodexia/contact.php';
+// Envoi via Worker Cloudflare Nodexia : crée automatiquement 1 commande dans admin.nodexia.cv + 1 message dans contact@nodexia.cv.
+const URL_CONTACT = `${BRAND.mailApiUrl}/api/public/contact`;
 
 export default function Contact() {
   const [etat, setEtat] = useState<'idle' | 'envoi' | 'ok' | 'erreur'>('idle');

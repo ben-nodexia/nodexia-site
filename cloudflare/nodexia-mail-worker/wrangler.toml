@@ -1,0 +1,18 @@
+name = "nodexia-mail-api"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+
+routes = [
+  { pattern = "mail-api.nodexia.cv", custom_domain = true }
+]
+
+[[r2_buckets]]
+binding = "NODEXIA_MAIL_R2"
+bucket_name = "nodexia-mail"
+
+[vars]
+DOMAIN = "nodexia.cv"
+BRAND_NAME = "Nodexia"
+MAX_MAILBOXES = "20"
+# Optionnel : adresse externe de copie de secours (laissez vide pour tout garder sur admin.nodexia.cv)
+BACKUP_FORWARD_EMAIL = ""
