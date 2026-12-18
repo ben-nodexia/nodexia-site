@@ -9,9 +9,11 @@ export const BRAND = {
   whatsappNumber: '243970669342',
   whatsappDisplay: '+243 970 669 342',
   whatsappChannel: 'https://whatsapp.com/channel/0029Vb7nEWe8PgsDdzKKuc2A',
+  // Adresse professionnelle principale affichée sur le site.
   email: 'contact@nodexia.cv',
-  newsletterEmail: 'newsletter@nodexia.cv',
+  // Adresse d'envoi des accusés automatiques (Cloudflare Worker + Resend).
   senderEmail: 'noreply@nodexia.cv',
+  // URL du Worker Cloudflare (Messagerie 20 boîtes + Commandes).
   mailApiUrl: viteEnv?.VITE_MAIL_API_URL || 'https://mail-api.nodexia.cv',
   instagram: { url: 'https://www.instagram.com/nodexia_pro', handle: '@nodexia_pro' },
   facebook: { url: 'https://www.facebook.com/nodexiabuild', handle: '@nodexiabuild' },

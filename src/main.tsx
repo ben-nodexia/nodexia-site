@@ -9,7 +9,7 @@ import Kazilangu from "./pages/Kazilangu";
 import NewsletterPage from "./pages/NewsletterPage";
 import AdminPage from "./pages/AdminPage";
 
-// Sous-domaine admin.nodexia.cv (+ /admin, /mail), pages projet (/projets/*) et /newsletter.
+// Sous-domaine admin.nodexia.cv (ou mail.nodexia.cv, /admin, /mail) -> Portail Admin (Commandes + 20 boîtes + Newsletter).
 const path = window.location.pathname.replace(/\/+$/, "");
 const host = window.location.hostname.toLowerCase();
 const isAdminPortal =
@@ -22,7 +22,7 @@ const isAdminPortal =
 
 const Page = isAdminPortal
   ? AdminPage
-  : path === "/newsletter"
+  : path === "/newsletter" || path.startsWith("/newsletter/")
   ? NewsletterPage
   : path === "/projets/kazilangu"
   ? Kazilangu

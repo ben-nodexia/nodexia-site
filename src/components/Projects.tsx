@@ -1,4 +1,4 @@
-import { Gamepad2, Globe, Smartphone, ArrowUpRight, Plus, ExternalLink } from 'lucide-react';
+import { Gamepad2, Globe, Smartphone, ArrowUpRight, Plus } from 'lucide-react';
 import { tone } from '../lib/tone';
 import { PROJECTS, type Project } from '../lib/projects';
 import { BRAND, whatsappLink } from '../lib/brand';
@@ -10,11 +10,15 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
   const Icon = ICONS[project.icon];
   const live = Boolean(project.url);
   const external = live && project.url!.startsWith('http');
-  const hasInternalPage = live && project.url!.startsWith('/projets/');
+  const hasSeparateLiveUrl = Boolean(project.liveUrl && project.url?.startsWith('/projets/'));
 
   return (
     <article className={`nx-card nx-card-hover overflow-hidden flex flex-col ${tone(index + 2)}`}>
-      <div className={`relative bg-mist border-b-[3px] border-ink flex items-center justify-center overflow-hidden ${project.image ? 'aspect-[16/10]' : 'h-44'}`}>
+      <div
+        className={`relative bg-mist border-b-[3px] border-ink flex items-center justify-center overflow-hidden ${
+          project.image ? 'aspect-[16/10]' : 'h-44'
+        }`}
+      >
         {project.image ? (
           <img
             src={project.image}
@@ -37,7 +41,9 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
             project.status === 'en-ligne' ? 'bg-mint text-[#151515]' : 'bg-sun text-[#151515]'
           }`}
         >
-          <span className={`w-2 h-2 rounded-full bg-[#151515] ${project.status === 'en-ligne' ? '' : 'animate-pulse'}`} />
+          <span
+            className={`w-2 h-2 rounded-full bg-[#151515] ${project.status === 'en-ligne' ? '' : 'animate-pulse'}`}
+          />
           {STATUS[project.status]}
         </span>
       </div>
@@ -51,16 +57,15 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
             </li>
           ))}
         </ul>
-
         <div className="mt-auto flex flex-col gap-2">
           {live ? (
             <a
               href={project.url}
               target={external ? '_blank' : undefined}
               rel={external ? 'noopener noreferrer' : undefined}
-              className="nx-btn nx-btn-primary w-full !py-3"
+              className="nx-btn nx-btn-primary w-full"
             >
-              {external ? 'Voir le projet' : hasInternalPage ? 'Voir la fiche' : 'Voir le site'}
+              {external ? 'Voir le projet' : project.url!.startsWith('/projets/') ? 'Voir la fiche' : 'Voir le site'}{' '}
               <ArrowUpRight className="w-4 h-4" />
             </a>
           ) : (
@@ -68,16 +73,14 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
               Bientôt disponible
             </span>
           )}
-
-          {hasInternalPage && project.liveUrl && (
+          {hasSeparateLiveUrl && (
             <a
               href={project.liveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="nx-btn nx-btn-ghost w-full !py-2.5 !text-xs"
+              className="nx-btn nx-btn-ghost !py-2.5 !text-xs w-full"
             >
-              Ouvrir le site en direct
-              <ExternalLink className="w-3.5 h-3.5" />
+              Accéder directement au site <ArrowUpRight className="w-4 h-4" />
             </a>
           )}
         </div>
@@ -94,7 +97,7 @@ export default function Projects() {
           <span className="nx-chip nx-tone-5 mb-4">Nos projets</span>
           <h2 className="nx-title text-3xl sm:text-4xl lg:text-5xl mb-4">Ce que nous construisons</h2>
           <p className="nx-muted text-lg max-w-2xl mx-auto">
-            Nos propres créations en production : la preuve de ce que nous pouvons faire pour vous.
+            Nos propres créations : la preuve de ce que nous pouvons faire pour vous.
           </p>
         </div>
 

@@ -1,3 +1,15 @@
+import {
+  buildRichNewsletterHtml,
+  generateUnsubToken,
+  getCampaigns,
+  getSubscribers,
+  sanitizeCampaignInput,
+  saveCampaigns,
+  saveSubscribers,
+  type NewsletterBrandTheme,
+  type NewsletterCampaign,
+} from './newsletter';
+
 export interface Env {
   NODEXIA_MAIL_R2: R2Bucket;
   DOMAIN: string;
@@ -261,16 +273,6 @@ const DEFAULT_MAILBOXES: MailboxConfig[] = [
     createdAt: '2026-12-17T00:00:00.000Z',
   },
   {
-    localPart: 'newsletter',
-    displayName: 'Nodexia Newsletter',
-    roleLabel: 'Diffusions & actualités abonnés',
-    active: true,
-    isNoReply: false,
-    accessKeyHash: null,
-    hasAccessKey: false,
-    createdAt: '2026-12-18T00:00:00.000Z',
-  },
-  {
     localPart: 'noreply',
     displayName: 'Nodexia',
     roleLabel: 'Accusés & notifications automatiques',
@@ -279,6 +281,16 @@ const DEFAULT_MAILBOXES: MailboxConfig[] = [
     accessKeyHash: null,
     hasAccessKey: false,
     createdAt: '2026-12-17T00:00:00.000Z',
+  },
+  {
+    localPart: 'newsletter',
+    displayName: 'Nodexia Newsletter',
+    roleLabel: 'Envoi newsletters & actualités abonnés',
+    active: true,
+    isNoReply: false,
+    accessKeyHash: null,
+    hasAccessKey: false,
+    createdAt: '2026-12-18T00:00:00.000Z',
   },
 ];
 
@@ -292,17 +304,16 @@ async function getMailboxes(env: Env): Promise<MailboxConfig[]> {
   }
   try {
     const parsed = JSON.parse(await raw.text()) as MailboxConfig[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      if (!parsed.some((m) => m.localPart === 'newsletter') && parsed.length < 20) {
-        const nlDefault = DEFAULT_MAILBOXES.find((m) => m.localPart === 'newsletter');
-        if (nlDefault) {
-          parsed.push(nlDefault);
-          await saveMailboxes(env, parsed);
-        }
+    if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_MAILBOXES];
+    if (!parsed.some((m) => m.localPart === 'newsletter') && parsed.length < getMaxMailboxes(env)) {
+      const nlBox = DEFAULT_MAILBOXES.find((m) => m.localPart === 'newsletter');
+      if (nlBox) {
+        const next = [...parsed, nlBox];
+        await saveMailboxes(env, next);
+        return next;
       }
-      return parsed;
     }
-    return [...DEFAULT_MAILBOXES];
+    return parsed;
   } catch {
     return [...DEFAULT_MAILBOXES];
   }
@@ -448,126 +459,6 @@ function extractEmailAddress(raw: string): string {
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(['nouvelle', 'devis', 'en_cours', 'livree', 'annulee']);
 const VALID_CURRENCIES = new Set<'USD' | 'CDF' | 'EUR'>(['USD', 'CDF', 'EUR']);
-
-
-interface NewsletterSubscriber {
-  email: string;
-  name: string;
-  status: 'active' | 'unsubscribed';
-  source: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface NewsletterCampaign {
-  id: string;
-  key: string;
-  fromAddress: string;
-  subject: string;
-  title: string;
-  preheader: string;
-  bodyText: string;
-  heroImageUrl?: string;
-  heroImageAlt?: string;
-  heroImageLink?: string;
-  secondaryImageUrl?: string;
-  secondaryImageLink?: string;
-  ctaLabel?: string;
-  ctaUrl?: string;
-  secondaryCtaLabel?: string;
-  secondaryCtaUrl?: string;
-  totalTargets: number;
-  sentCount: number;
-  failedCount: number;
-  sentAt: string;
-}
-
-async function getSubscribers(env: Env): Promise<NewsletterSubscriber[]> {
-  const raw = await env.NODEXIA_MAIL_R2.get('newsletter/subscribers.json');
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(await raw.text()) as NewsletterSubscriber[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-async function saveSubscribers(env: Env, list: NewsletterSubscriber[]): Promise<void> {
-  await env.NODEXIA_MAIL_R2.put('newsletter/subscribers.json', JSON.stringify(list), {
-    httpMetadata: { contentType: 'application/json' },
-  });
-}
-
-async function makeUnsubToken(env: Env, email: string): Promise<string> {
-  const h = await sha256Hex(`${email.toLowerCase()}::${getSigningSecret(env)}::unsub`);
-  return h.slice(0, 24);
-}
-
-function safeHttpUrl(raw?: string): string | undefined {
-  const s = String(raw || '').trim();
-  if (!s) return undefined;
-  if (/^https?:\/\//i.test(s)) return s;
-  return undefined;
-}
-
-function buildNodexiaNewsletterHtml(params: {
-  domain: string;
-  brandName: string;
-  title: string;
-  preheader?: string;
-  greeting: string;
-  bodyText: string;
-  heroImageUrl?: string;
-  heroImageAlt?: string;
-  heroImageLink?: string;
-  secondaryImageUrl?: string;
-  secondaryImageLink?: string;
-  ctaLabel?: string;
-  ctaUrl?: string;
-  secondaryCtaLabel?: string;
-  secondaryCtaUrl?: string;
-  senderEmail: string;
-  unsubscribeUrl: string;
-}): string {
-  const preheaderBlock = params.preheader
-    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(params.preheader)}</div>`
-    : '';
-
-  const renderImg = (imgUrl?: string, alt?: string, link?: string) => {
-    const cleanImg = safeHttpUrl(imgUrl);
-    if (!cleanImg) return '';
-    const imgTag = `<img src="${escapeHtml(cleanImg)}" alt="${escapeHtml(alt || params.title)}" style="display:block;width:100%;max-width:532px;height:auto;border-radius:14px;border:2px solid #161616;margin:0 auto 18px;" />`;
-    const cleanLink = safeHttpUrl(link);
-    return cleanLink
-      ? `<a href="${escapeHtml(cleanLink)}" target="_blank" style="text-decoration:none;display:block;">${imgTag}</a>`
-      : imgTag;
-  };
-
-  const paragraphs = params.bodyText
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p style="margin:0 0 13px;font-size:15px;line-height:1.68;color:#1F1F22;">${escapeHtml(p)}</p>`)
-    .join('');
-
-  const cta1Url = safeHttpUrl(params.ctaUrl);
-  const cta2Url = safeHttpUrl(params.secondaryCtaUrl);
-  const buttons: string[] = [];
-  if (params.ctaLabel && cta1Url) {
-    buttons.push(
-      `<a href="${escapeHtml(cta1Url)}" target="_blank" style="display:inline-block;background:#FFC857;color:#151515;border:2px solid #161616;text-decoration:none;font-weight:800;font-size:14px;padding:12px 24px;border-radius:999px;margin:4px 6px 4px 0;">${escapeHtml(params.ctaLabel)}</a>`
-    );
-  }
-  if (params.secondaryCtaLabel && cta2Url) {
-    buttons.push(
-      `<a href="${escapeHtml(cta2Url)}" target="_blank" style="display:inline-block;background:#161616;color:#F6F4F0;border:2px solid #161616;text-decoration:none;font-weight:800;font-size:14px;padding:12px 24px;border-radius:999px;margin:4px 0;">${escapeHtml(params.secondaryCtaLabel)}</a>`
-    );
-  }
-  const ctaBlock = buttons.length > 0 ? `<div style="margin:22px 0 8px;">${buttons.join('')}</div>` : '';
-
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:18px 10px;background:#E9E6E0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">${preheaderBlock}<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#FFFFFF;border-radius:20px;overflow:hidden;border:3px solid #161616;"><tr><td style="background:#131314;padding:20px 26px;border-bottom:4px solid #FFC857;"><span style="font-size:20px;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#E8E4DE;">${escapeHtml(params.brandName)}</span><span style="display:inline-block;margin-left:10px;font-size:11px;font-weight:700;color:#FFC857;">NEWSLETTER</span></td></tr><tr><td style="padding:26px;">${renderImg(params.heroImageUrl, params.heroImageAlt, params.heroImageLink)}<h1 style="margin:0 0 12px;font-size:21px;line-height:1.3;color:#161616;">${escapeHtml(params.title)}</h1><p style="margin:0 0 14px;font-size:15px;font-weight:700;color:#161616;">${escapeHtml(params.greeting)}</p>${paragraphs}${renderImg(params.secondaryImageUrl, params.title, params.secondaryImageLink)}${ctaBlock}</td></tr><tr><td style="background:#F6F4F0;padding:16px 26px;border-top:2px solid #E2DED6;font-size:11px;line-height:1.65;color:#52525B;">Vous recevez cette newsletter car vous êtes inscrit sur <a href="https://${escapeHtml(params.domain)}/newsletter" style="color:#161616;font-weight:700;">${escapeHtml(params.domain)}</a>.<br/>Répondre : <a href="mailto:${escapeHtml(params.senderEmail)}" style="color:#161616;font-weight:700;">${escapeHtml(params.senderEmail)}</a> · <a href="${escapeHtml(params.unsubscribeUrl)}" style="color:#B91C1C;font-weight:700;">Se désinscrire en 1 clic</a><br/>© ${new Date().getFullYear()} ${escapeHtml(params.brandName)} — Rendre vos rêves réalité.</td></tr></table></td></tr></table></body></html>`;
-}
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -765,34 +656,50 @@ export default {
     }
 
 
-    // 3B. NEWSLETTER PUBLIQUE : INSCRIPTION (avec e-mail de bienvenue depuis newsletter@nodexia.cv)
+    const nlTheme: NewsletterBrandTheme = {
+      brandName,
+      slogan: 'Rendre vos rêves réalité',
+      domain,
+      senderEmail: `newsletter@${domain}`,
+      headerBg: '#131314',
+      accentBg: '#FFC857',
+      accentFg: '#151515',
+      pageBg: '#E9E6E0',
+      borderColor: '#161616',
+    };
+
+    // 3B. NEWSLETTER PUBLIQUE : INSCRIPTION (REMPLACE FIRESTORE / ALWAYSDATA)
     if (url.pathname === '/api/public/newsletter/subscribe' && req.method === 'POST') {
-      const { email = '', name = '', source = 'site_web', site_web = '' } = (await req.json().catch(() => ({}))) as Record<string, string>;
+      const { email = '', name = '', source = 'site_web', site_web = '' } = (await req
+        .json()
+        .catch(() => ({}))) as Record<string, string>;
+
       if (String(site_web).trim().length > 0) return json(req, { ok: true });
 
       const cleanEmail = String(email).trim().toLowerCase();
-      const cleanName = String(name).trim().slice(0, 80);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 250) {
+      const cleanName = String(name || '').trim().slice(0, 80);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 200) {
         return json(req, { error: 'Veuillez saisir une adresse e-mail valide.' }, 400);
       }
 
-      const list = await getSubscribers(env);
-      const nowIso = new Date().toISOString();
+      const list = await getSubscribers(env.NODEXIA_MAIL_R2);
       const existing = list.find((s) => s.email === cleanEmail);
+      const nowIso = new Date().toISOString();
+      let token = existing?.token || generateUnsubToken();
       let isNewOrReactivated = false;
 
       if (existing) {
         if (existing.status === 'active') {
-          if (cleanName && !existing.name) {
-            existing.name = cleanName;
-            existing.updatedAt = nowIso;
-            await saveSubscribers(env, list);
-          }
-          return json(req, { ok: true, alreadySubscribed: true, email: cleanEmail });
+          return json(req, {
+            ok: true,
+            alreadySubscribed: true,
+            message: 'Vous êtes déjà inscrit(e) à la newsletter Nodexia !',
+          });
         }
         existing.status = 'active';
-        if (cleanName) existing.name = cleanName;
-        existing.updatedAt = nowIso;
+        existing.name = cleanName || existing.name;
+        existing.subscribedAt = nowIso;
+        existing.unsubscribedAt = undefined;
         isNewOrReactivated = true;
       } else {
         list.unshift({
@@ -800,74 +707,71 @@ export default {
           name: cleanName,
           status: 'active',
           source: String(source || 'site_web').slice(0, 40),
-          createdAt: nowIso,
-          updatedAt: nowIso,
+          token,
+          subscribedAt: nowIso,
         });
         isNewOrReactivated = true;
       }
 
-      await saveSubscribers(env, list);
+      await saveSubscribers(env.NODEXIA_MAIL_R2, list);
 
-      // E-mail de bienvenue automatique depuis newsletter@nodexia.cv
       if (isNewOrReactivated && env.RESEND_API_KEY) {
-        const unsubToken = await makeUnsubToken(env, cleanEmail);
-        const unsubscribeUrl = `https://${domain}/newsletter?unsubscribe=1&email=${encodeURIComponent(cleanEmail)}&token=${unsubToken}`;
-        const senderAddr = `newsletter@${domain}`;
-        const html = buildNodexiaNewsletterHtml({
-          domain,
-          brandName,
-          title: `Bienvenue dans la newsletter ${brandName} !`,
-          preheader: 'Nos nouveaux projets, offres exclusives et conseils digitaux.',
-          greeting: cleanName ? `Bonjour ${cleanName},` : 'Bonjour,',
-          bodyText: `Merci pour votre inscription à la newsletter officielle de ${brandName}.\n\nVous recevrez directement nos nouveaux projets (sites web, boutiques en ligne, apps mobiles et solutions IA), nos offres spéciales et nos conseils pratiques — sans spam.`,
-          ctaLabel: `Découvrir ${domain}`,
-          ctaUrl: `https://${domain}/#projets`,
-          senderEmail: senderAddr,
-          unsubscribeUrl,
+        const unsubUrl = `https://${domain}/newsletter?unsubscribe=${encodeURIComponent(token)}`;
+        const welcomeHtml = buildRichNewsletterHtml({
+          theme: nlTheme,
+          recipientName: cleanName,
+          unsubscribeUrl: unsubUrl,
+          campaign: {
+            subject: `Bienvenue dans la newsletter ${brandName} !`,
+            tag: 'Bienvenue',
+            title: `Merci de rejoindre la newsletter ${brandName}`,
+            intro: 'Votre inscription est confirmée !',
+            body: `Vous recevrez désormais nos nouvelles réalisations, nos offres exclusives et nos conseils pratiques directement depuis newsletter@${domain}.\n\nVous pouvez consulter nos projets en ligne ou discuter avec notre équipe à tout moment.`,
+            coverImageUrl: '',
+            images: [],
+            buttons: [
+              { label: 'Découvrir nos projets', url: `https://${domain}/#projets`, style: 'primary' },
+              { label: 'Voir la page Newsletter', url: `https://${domain}/newsletter`, style: 'secondary' },
+            ],
+          },
         });
         await sendViaResend(env, {
-          from: `${brandName} Newsletter <${senderAddr}>`,
+          from: `${brandName} Newsletter <newsletter@${domain}>`,
           to: [cleanEmail],
           reply_to: `contact@${domain}`,
           subject: `Bienvenue dans la newsletter ${brandName} !`,
-          text: `Bonjour ${cleanName || ''},\n\nMerci pour votre inscription à la newsletter ${brandName}. Désinscription : ${unsubscribeUrl}`,
-          html,
+          text: `Bonjour ${cleanName || ''},\n\nVotre inscription à la newsletter ${brandName} est confirmée. Pour vous désinscrire : ${unsubUrl}`,
+          html: welcomeHtml,
         });
       }
 
-      return json(req, { ok: true, subscribed: true, email: cleanEmail });
+      return json(req, {
+        ok: true,
+        message: 'Inscription confirmée ! Un e-mail de bienvenue vient de partir.',
+      });
     }
 
     // 3C. NEWSLETTER PUBLIQUE : DÉSINSCRIPTION EN 1 CLIC
-    if (url.pathname === '/api/public/newsletter/unsubscribe' && (req.method === 'POST' || req.method === 'GET')) {
-      let cleanEmail = '';
-      let token = '';
-      if (req.method === 'GET') {
-        cleanEmail = String(url.searchParams.get('email') || '').trim().toLowerCase();
-        token = String(url.searchParams.get('token') || '').trim();
-      } else {
-        const body = (await req.json().catch(() => ({}))) as { email?: string; token?: string };
-        cleanEmail = String(body.email || '').trim().toLowerCase();
-        token = String(body.token || '').trim();
-      }
+    if (url.pathname === '/api/public/newsletter/unsubscribe' && (req.method === 'GET' || req.method === 'POST')) {
+      const token = String(url.searchParams.get('token') || '').trim();
+      if (!token) return json(req, { error: 'Lien de désinscription invalide.' }, 400);
+      const list = await getSubscribers(env.NODEXIA_MAIL_R2);
+      const found = list.find((s) => s.token === token);
+      if (!found) return json(req, { error: 'Abonnement introuvable ou déjà supprimé.' }, 404);
+      found.status = 'unsubscribed';
+      found.unsubscribedAt = new Date().toISOString();
+      await saveSubscribers(env.NODEXIA_MAIL_R2, list);
+      return json(req, { ok: true, email: found.email, message: 'Vous êtes bien désinscrit(e) de la newsletter.' });
+    }
 
-      if (!cleanEmail.includes('@')) {
-        return json(req, { error: 'Adresse e-mail invalide.' }, 400);
-      }
-
-      const expected = await makeUnsubToken(env, cleanEmail);
-      if (token && !timingSafeEqualStr(token, expected)) {
-        return json(req, { error: 'Lien de désinscription invalide ou expiré.' }, 403);
-      }
-
-      const list = await getSubscribers(env);
-      const found = list.find((s) => s.email === cleanEmail);
-      if (found) {
-        found.status = 'unsubscribed';
-        found.updatedAt = new Date().toISOString();
-        await saveSubscribers(env, list);
-      }
-      return json(req, { ok: true, unsubscribed: true, email: cleanEmail });
+    // 3D. NEWSLETTER PUBLIQUE : ARCHIVE DES ÉDITIONS PUBLIÉES
+    if (url.pathname === '/api/public/newsletter/archive' && req.method === 'GET') {
+      const campaigns = await getCampaigns(env.NODEXIA_MAIL_R2);
+      const published = campaigns
+        .filter((c) => c.status === 'sent' && c.publishToWeb)
+        .sort((a, b) => (b.sentAt || b.createdAt).localeCompare(a.sentAt || a.createdAt))
+        .slice(0, 30);
+      return json(req, { ok: true, editions: published });
     }
 
     // =========================================================================
@@ -880,212 +784,213 @@ export default {
 
 
     // =========================================================================
-    // MODULE NEWSLETTER (ABONNÉS + CAMPAGNES RICHES + ENVOI EN MASSE / TEST)
+    // MODULE NEWSLETTER ADMIN (ABONNÉS + CRÉATION + ENVOI EN MASSE VIA RESEND)
     // =========================================================================
     if (url.pathname === '/api/newsletter/subscribers' && req.method === 'GET') {
       if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
-      const subscribers = await getSubscribers(env);
-      const activeCount = subscribers.filter((s) => s.status === 'active').length;
-      return json(req, { ok: true, subscribers, activeCount, totalCount: subscribers.length });
+      const list = await getSubscribers(env.NODEXIA_MAIL_R2);
+      return json(req, {
+        ok: true,
+        subscribers: list,
+        activeCount: list.filter((s) => s.status === 'active').length,
+      });
     }
 
     if (url.pathname === '/api/newsletter/subscribers' && req.method === 'POST') {
       if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
-      const { email = '', name = '' } = (await req.json().catch(() => ({}))) as { email?: string; name?: string };
+      const { email = '', name = '' } = (await req.json().catch(() => ({}))) as Record<string, string>;
       const cleanEmail = String(email).trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return json(req, { error: 'Adresse e-mail invalide.' }, 400);
       }
-      const list = await getSubscribers(env);
-      const nowIso = new Date().toISOString();
+      const list = await getSubscribers(env.NODEXIA_MAIL_R2);
       const existing = list.find((s) => s.email === cleanEmail);
+      const nowIso = new Date().toISOString();
       if (existing) {
         existing.status = 'active';
-        if (name.trim()) existing.name = name.trim().slice(0, 80);
-        existing.updatedAt = nowIso;
+        existing.name = String(name || existing.name).trim().slice(0, 80);
+        existing.unsubscribedAt = undefined;
       } else {
         list.unshift({
           email: cleanEmail,
           name: String(name || '').trim().slice(0, 80),
           status: 'active',
-          source: 'admin_manuel',
-          createdAt: nowIso,
-          updatedAt: nowIso,
+          source: 'admin_ajout',
+          token: generateUnsubToken(),
+          subscribedAt: nowIso,
         });
       }
-      await saveSubscribers(env, list);
-      return json(req, { ok: true, subscribers: list, activeCount: list.filter((s) => s.status === 'active').length });
+      await saveSubscribers(env.NODEXIA_MAIL_R2, list);
+      return json(req, { ok: true, subscribers: list });
     }
 
     if (url.pathname === '/api/newsletter/subscribers' && req.method === 'DELETE') {
       if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
       const targetEmail = String(url.searchParams.get('email') || '').trim().toLowerCase();
-      if (!targetEmail) return json(req, { error: 'E-mail manquant.' }, 400);
-      const list = await getSubscribers(env);
+      const list = await getSubscribers(env.NODEXIA_MAIL_R2);
       const next = list.filter((s) => s.email !== targetEmail);
-      await saveSubscribers(env, next);
-      return json(req, { ok: true, subscribers: next, activeCount: next.filter((s) => s.status === 'active').length });
+      await saveSubscribers(env.NODEXIA_MAIL_R2, next);
+      return json(req, { ok: true, subscribers: next });
     }
 
     if (url.pathname === '/api/newsletter/campaigns' && req.method === 'GET') {
       if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
-      const listed = await env.NODEXIA_MAIL_R2.list({ prefix: 'newsletter/campaigns/', limit: 100 });
-      const campaigns: NewsletterCampaign[] = [];
-      for (const obj of listed.objects) {
-        const raw = await env.NODEXIA_MAIL_R2.get(obj.key);
-        if (!raw) continue;
-        try {
-          campaigns.push(JSON.parse(await raw.text()) as NewsletterCampaign);
-        } catch {
-          // ignore
-        }
+      const list = await getCampaigns(env.NODEXIA_MAIL_R2);
+      return json(req, { ok: true, campaigns: list });
+    }
+
+    if (url.pathname === '/api/newsletter/campaigns' && req.method === 'POST') {
+      if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
+      const raw = (await req.json().catch(() => ({}))) as Partial<NewsletterCampaign>;
+      const clean = sanitizeCampaignInput(raw);
+      if (!clean.subject || !clean.title) {
+        return json(req, { error: 'Indiquez au moins un objet et un titre.' }, 400);
       }
-      campaigns.sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || ''));
-      return json(req, { ok: true, campaigns });
+      const list = await getCampaigns(env.NODEXIA_MAIL_R2);
+      const nowIso = new Date().toISOString();
+      const existingIdx = raw.id ? list.findIndex((c) => c.id === raw.id) : -1;
+      let saved: NewsletterCampaign;
+
+      if (existingIdx >= 0) {
+        saved = {
+          ...list[existingIdx]!,
+          ...clean,
+          updatedAt: nowIso,
+        };
+        list[existingIdx] = saved;
+      } else {
+        saved = {
+          id: `NL-${Date.now().toString(36).toUpperCase()}`,
+          ...clean,
+          status: 'draft',
+          sentCount: 0,
+          failedCount: 0,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        list.unshift(saved);
+      }
+      await saveCampaigns(env.NODEXIA_MAIL_R2, list);
+      return json(req, { ok: true, campaign: saved, campaigns: list });
+    }
+
+    if (url.pathname === '/api/newsletter/campaigns' && req.method === 'DELETE') {
+      if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
+      const id = String(url.searchParams.get('id') || '').trim();
+      const list = await getCampaigns(env.NODEXIA_MAIL_R2);
+      const next = list.filter((c) => c.id !== id);
+      await saveCampaigns(env.NODEXIA_MAIL_R2, next);
+      return json(req, { ok: true, campaigns: next });
     }
 
     if (url.pathname === '/api/newsletter/send' && req.method === 'POST') {
       if (session.role !== 'admin') return json(req, { error: 'Réservé à l’administrateur.' }, 403);
       if (!env.RESEND_API_KEY) {
-        return json(req, { error: 'RESEND_API_KEY manquante dans Cloudflare.' }, 503);
+        return json(req, { error: 'Clé RESEND_API_KEY manquante dans Cloudflare.' }, 503);
       }
-      const body = (await req.json().catch(() => ({}))) as {
-        fromMailbox?: string;
-        subject?: string;
-        title?: string;
-        preheader?: string;
-        bodyText?: string;
-        heroImageUrl?: string;
-        heroImageAlt?: string;
-        heroImageLink?: string;
-        secondaryImageUrl?: string;
-        secondaryImageLink?: string;
-        ctaLabel?: string;
-        ctaUrl?: string;
-        secondaryCtaLabel?: string;
-        secondaryCtaUrl?: string;
+      const body = (await req.json().catch(() => ({}))) as Partial<NewsletterCampaign> & {
         testEmail?: string;
       };
-
-      const subject = String(body.subject || '').trim();
-      const title = String(body.title || subject).trim();
-      const bodyText = String(body.bodyText || '').trim();
-      if (!subject || bodyText.length < 4) {
-        return json(req, { error: 'Renseignez un objet et le contenu de la newsletter.' }, 400);
+      const clean = sanitizeCampaignInput(body);
+      if (!clean.subject || !clean.title || !clean.body) {
+        return json(req, { error: 'Renseignez l’objet, le titre et le contenu de la newsletter.' }, 400);
       }
 
-      const senderLocal = String(body.fromMailbox || 'newsletter').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'newsletter';
-      const senderAddress = `${senderLocal}@${domain}`;
-      const fromHeader = `${brandName} Newsletter <${senderAddress}>`;
-
-      // Mode 1 : Envoi de test à 1 seule adresse
+      // Mode 1 : Envoi de test à une seule adresse
       const testEmail = String(body.testEmail || '').trim().toLowerCase();
       if (testEmail) {
         if (!testEmail.includes('@')) return json(req, { error: 'Adresse de test invalide.' }, 400);
-        const token = await makeUnsubToken(env, testEmail);
-        const html = buildNodexiaNewsletterHtml({
-          domain,
-          brandName,
-          title,
-          preheader: body.preheader,
-          greeting: 'Bonjour (Aperçu Test),',
-          bodyText,
-          heroImageUrl: body.heroImageUrl,
-          heroImageAlt: body.heroImageAlt,
-          heroImageLink: body.heroImageLink,
-          secondaryImageUrl: body.secondaryImageUrl,
-          secondaryImageLink: body.secondaryImageLink,
-          ctaLabel: body.ctaLabel,
-          ctaUrl: body.ctaUrl,
-          secondaryCtaLabel: body.secondaryCtaLabel,
-          secondaryCtaUrl: body.secondaryCtaUrl,
-          senderEmail: senderAddress,
-          unsubscribeUrl: `https://${domain}/newsletter?unsubscribe=1&email=${encodeURIComponent(testEmail)}&token=${token}`,
+        const html = buildRichNewsletterHtml({
+          theme: nlTheme,
+          recipientName: 'Test Admin',
+          unsubscribeUrl: `https://${domain}/newsletter`,
+          campaign: clean,
         });
         const r = await sendViaResend(env, {
-          from: fromHeader,
+          from: `${brandName} Newsletter <newsletter@${domain}>`,
           to: [testEmail],
           reply_to: `contact@${domain}`,
-          subject: `[TEST] ${subject}`,
-          text: `${title}\n\n${bodyText}`,
+          subject: `[TEST] ${clean.subject}`,
+          text: `${clean.title}\n\n${clean.intro}\n\n${clean.body}`,
           html,
         });
-        if (!r.ok) return json(req, { error: `Échec test Resend (HTTP ${r.status})`, detail: r.detail }, 502);
-        return json(req, { ok: true, mode: 'test', to: testEmail, from: senderAddress });
+        if (!r.ok) {
+          return json(req, { error: `Échec test Resend (HTTP ${r.status})`, detail: r.detail }, 502);
+        }
+        return json(req, { ok: true, mode: 'test', to: testEmail });
       }
 
-      // Mode 2 : Envoi réel à tous les abonnés actifs
-      const subscribers = (await getSubscribers(env)).filter((s) => s.status === 'active');
-      if (subscribers.length === 0) {
-        return json(req, { error: 'Aucun abonné actif à qui envoyer cette newsletter.' }, 400);
+      // Mode 2 : Envoi global à tous les abonnés actifs
+      const subs = (await getSubscribers(env.NODEXIA_MAIL_R2)).filter((s) => s.status === 'active');
+      if (subs.length === 0 && !clean.publishToWeb) {
+        return json(req, { error: 'Aucun abonné actif pour recevoir cette newsletter.' }, 400);
       }
 
       let sentCount = 0;
       let failedCount = 0;
-      for (const sub of subscribers) {
-        const token = await makeUnsubToken(env, sub.email);
-        const unsubUrl = `https://${domain}/newsletter?unsubscribe=1&email=${encodeURIComponent(sub.email)}&token=${token}`;
-        const html = buildNodexiaNewsletterHtml({
-          domain,
-          brandName,
-          title,
-          preheader: body.preheader,
-          greeting: sub.name ? `Bonjour ${sub.name},` : 'Bonjour,',
-          bodyText,
-          heroImageUrl: body.heroImageUrl,
-          heroImageAlt: body.heroImageAlt,
-          heroImageLink: body.heroImageLink,
-          secondaryImageUrl: body.secondaryImageUrl,
-          secondaryImageLink: body.secondaryImageLink,
-          ctaLabel: body.ctaLabel,
-          ctaUrl: body.ctaUrl,
-          secondaryCtaLabel: body.secondaryCtaLabel,
-          secondaryCtaUrl: body.secondaryCtaUrl,
-          senderEmail: senderAddress,
+      const errors: string[] = [];
+
+      for (const sub of subs) {
+        const unsubUrl = `https://${domain}/newsletter?unsubscribe=${encodeURIComponent(sub.token)}`;
+        const html = buildRichNewsletterHtml({
+          theme: nlTheme,
+          recipientName: sub.name,
           unsubscribeUrl: unsubUrl,
+          campaign: clean,
         });
+        const textLines = [
+          clean.title,
+          '',
+          clean.intro,
+          '',
+          clean.body,
+          '',
+          ...clean.buttons.map((b) => `${b.label} : ${b.url}`),
+          '',
+          `Se désinscrire : ${unsubUrl}`,
+        ].join('\n');
+
         const r = await sendViaResend(env, {
-          from: fromHeader,
+          from: `${brandName} Newsletter <newsletter@${domain}>`,
           to: [sub.email],
           reply_to: `contact@${domain}`,
-          subject,
-          text: `${title}\n\n${bodyText}\n\nSe désinscrire : ${unsubUrl}`,
+          subject: clean.subject,
+          text: textLines,
           html,
         });
         if (r.ok) sentCount += 1;
-        else failedCount += 1;
+        else {
+          failedCount += 1;
+          if (errors.length < 3) errors.push(`${sub.email}: HTTP ${r.status}`);
+        }
       }
 
-      const nowMs = Date.now();
-      const id = `NL-${nowMs.toString(36).toUpperCase()}`;
-      const key = `newsletter/campaigns/${nowMs}_${id}.json`;
-      const campaign: NewsletterCampaign = {
-        id,
-        key,
-        fromAddress: senderAddress,
-        subject,
-        title,
-        preheader: String(body.preheader || '').trim(),
-        bodyText,
-        heroImageUrl: safeHttpUrl(body.heroImageUrl),
-        heroImageAlt: String(body.heroImageAlt || '').trim() || undefined,
-        heroImageLink: safeHttpUrl(body.heroImageLink),
-        secondaryImageUrl: safeHttpUrl(body.secondaryImageUrl),
-        secondaryImageLink: safeHttpUrl(body.secondaryImageLink),
-        ctaLabel: String(body.ctaLabel || '').trim() || undefined,
-        ctaUrl: safeHttpUrl(body.ctaUrl),
-        secondaryCtaLabel: String(body.secondaryCtaLabel || '').trim() || undefined,
-        secondaryCtaUrl: safeHttpUrl(body.secondaryCtaUrl),
-        totalTargets: subscribers.length,
+      const nowIso = new Date().toISOString();
+      const campaigns = await getCampaigns(env.NODEXIA_MAIL_R2);
+      const existingIdx = body.id ? campaigns.findIndex((c) => c.id === body.id) : -1;
+      const savedCampaign: NewsletterCampaign = {
+        id: existingIdx >= 0 ? campaigns[existingIdx]!.id : `NL-${Date.now().toString(36).toUpperCase()}`,
+        ...clean,
+        status: 'sent',
         sentCount,
         failedCount,
-        sentAt: new Date(nowMs).toISOString(),
+        createdAt: existingIdx >= 0 ? campaigns[existingIdx]!.createdAt : nowIso,
+        updatedAt: nowIso,
+        sentAt: nowIso,
       };
-      await env.NODEXIA_MAIL_R2.put(key, JSON.stringify(campaign), {
-        httpMetadata: { contentType: 'application/json' },
-      });
+      if (existingIdx >= 0) campaigns[existingIdx] = savedCampaign;
+      else campaigns.unshift(savedCampaign);
+      await saveCampaigns(env.NODEXIA_MAIL_R2, campaigns);
 
-      return json(req, { ok: true, mode: 'broadcast', campaign, sentCount, failedCount });
+      return json(req, {
+        ok: true,
+        mode: 'broadcast',
+        sentCount,
+        failedCount,
+        errors,
+        campaign: savedCampaign,
+        campaigns,
+      });
     }
 
     // =========================================================================

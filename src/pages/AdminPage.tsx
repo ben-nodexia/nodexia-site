@@ -9,8 +9,8 @@ import {
   LogOut,
   Mail,
   MailOpen,
-  Megaphone,
   MessageCircle,
+  Newspaper,
   PenSquare,
   Plus,
   RefreshCw,
@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
-import NewsletterManager from '../components/NewsletterManager';
+import NewsletterAdminPanel from '../components/NewsletterAdminPanel';
 import { BRAND } from '../lib/brand';
 import {
   createOrder,
@@ -832,7 +832,7 @@ export default function AdminPage() {
                 tab === 'newsletter' ? 'bg-coral text-[#151515]' : 'bg-mist text-ink hover:bg-paper'
               }`}
             >
-              <Megaphone className="w-3.5 h-3.5" />
+              <Newspaper className="w-3.5 h-3.5" />
               <span>Newsletter</span>
             </button>
           )}
@@ -1779,18 +1779,11 @@ export default function AdminPage() {
         )}
 
         {/* ================================================================= */}
-        {/* ONGLET 4 : GESTION NEWSLETTER (ABONNÉS + CAMPAGNES RICHES)        */}
-        {/* ================================================================= */}
+        {/* ONGLET NEWSLETTER : ABONNÉS + CRÉATION RICHE + ENVOI RESEND */}
         {tab === 'newsletter' && session.role === 'admin' && (
-          <NewsletterManager
-            token={session.token}
-            domain={session.domain}
-            mailboxes={mailboxes}
-            onNotify={notify}
-          />
+          <NewsletterAdminPanel token={session.token} onNotify={notify} />
         )}
 
-        {/* ================================================================= */}
         {/* ONGLET 4 : GESTION DES 20 BOÎTES & CLÉS D'ACCÈS (ADMIN UNIQUEMENT)*/}
         {/* ================================================================= */}
         {tab === 'mailboxes' && session.role === 'admin' && (

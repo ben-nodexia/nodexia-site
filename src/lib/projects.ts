@@ -7,9 +7,9 @@ export interface Project {
   description: string;
   tags: string[];
   status: ProjectStatus;
-  /** Page fiche interne (/projets/...) ou ancre. Vide = « Bientôt disponible ». */
+  /** Adresse de la fiche interne (/projets/...) ou du site. Vide = « Bientôt disponible ». */
   url?: string;
-  /** Lien direct vers le site ou l'application en ligne (nouvel onglet). */
+  /** Lien direct vers le site en production (bouton secondaire sur la carte). */
   liveUrl?: string;
   /** Visuel de la carte (sinon une icône). */
   image?: string;
@@ -19,10 +19,10 @@ export interface Project {
 export const PROJECTS: Project[] = [
   {
     title: 'Kazilangu',
-    category: 'Carrière & IA',
+    category: 'SaaS & IA · Carrière',
     description:
-      'Studio de création de CV professionnels (6 modèles PDF A4) et de lettres de motivation boosté à l’IA Gemini, avec paiement Mobile Money et version PWA.',
-    tags: ['Studio CV PDF', 'IA Gemini', 'Mobile Money', 'PWA'],
+      "Studio de création de CV professionnels et de lettres de motivation boosté à l'IA (Gemini), avec 6 modèles PDF A4, paiement Mobile Money (pawaPay) et version application installable (PWA).",
+    tags: ['Studio CV & IA', '6 modèles PDF', 'pawaPay USD/CDF', 'PWA Mobile'],
     status: 'en-ligne',
     url: '/projets/kazilangu',
     liveUrl: 'https://kazilangu.cv',
@@ -49,7 +49,6 @@ export const PROJECTS: Project[] = [
     tags: ['Billetterie', 'Mobile Money', 'Espace admin', 'FR / EN'],
     status: 'en-ligne',
     url: '/projets/cei-ucb',
-    liveUrl: 'https://club-cei-ucb.web.app',
     image: '/projets/cei-ucb/cei-ucb-800.webp',
     icon: 'web',
   },
@@ -61,16 +60,15 @@ export const PROJECTS: Project[] = [
     tags: ['Jeu 2D', '140 niveaux', 'Multijoueur', 'Web · Android · Windows'],
     status: 'en-ligne',
     url: '/projets/mboka',
-    liveUrl: 'https://mboka-kivu.web.app/telecharger/',
     image: '/projets/mboka/mboka-800.webp',
     icon: 'game',
   },
   {
     title: 'Nodexia',
-    category: 'Site & Messagerie',
+    category: 'Site web & Messagerie',
     description:
-      'Notre plateforme agence : vitrine multi-devises, gestion des commandes, boîte mail pro 20 adresses @nodexia.cv et newsletter intégrée.',
-    tags: ['Multi-devises', '20 boîtes mail', 'Admin commandes', 'Newsletter'],
+      "Notre plateforme vitrine, suivi des commandes, gestion de 20 boîtes mail @nodexia.cv et studio newsletter sur mesure.",
+    tags: ['Site & Admin', '20 boîtes mail', 'Newsletter', 'Multi-devises'],
     status: 'en-ligne',
     url: '#accueil',
     liveUrl: 'https://nodexia.cv',

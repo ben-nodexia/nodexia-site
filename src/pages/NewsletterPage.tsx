@@ -1,26 +1,26 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, Mail, Send, Sparkles, ShieldCheck, BellOff } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle, Loader2, Mail, Newspaper, Send } from 'lucide-react';
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
 import Footer from '../components/Footer';
 import FloatingWhatsApp from '../components/FloatingWhatsApp';
 import { BRAND } from '../lib/brand';
-import { subscribeNewsletterPublic, unsubscribeNewsletterPublic } from '../lib/mailApi';
+import type { NewsletterCampaign } from '../lib/mailApi';
 
-const highlights = [
-  {
-    title: 'Nos nouvelles réalisations',
-    desc: 'Découvrez en avant-première nos derniers sites web, marketplaces, applications mobiles et outils IA.',
-  },
-  {
-    title: 'Offres & réductions privées',
-    desc: 'Des tarifs préférentiels réservés aux abonnés pour lancer votre boutique, vitrine ou système sur mesure.',
-  },
-  {
-    title: 'Conseils concrets & outils gratuits',
-    desc: 'Astuces pratiques sur le digital, la visibilité Google, WhatsApp Business et les paiements Mobile Money.',
-  },
-];
+const API_BASE = BRAND.mailApiUrl.replace(/\/+$/, '');
+
+function formatDateLong(iso?: string): string {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  } catch {
+    return iso;
+  }
+}
 
 export default function NewsletterPage() {
   const [name, setName] = useState('');
@@ -28,197 +28,264 @@ export default function NewsletterPage() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
 
-  // Gestion automatique du lien ?unsubscribe=1&email=...&token=...
-  const [unsubState, setUnsubState] = useState<'none' | 'working' | 'done' | 'error'>('none');
-  const [unsubEmail, setUnsubEmail] = useState('');
-  const [unsubError, setUnsubError] = useState('');
+  const [unsubNotice, setUnsubNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editions, setEditions] = useState<NewsletterCampaign[]>([]);
+  const [loadingArchive, setLoadingArchive] = useState(true);
 
   useEffect(() => {
     document.title = `Newsletter — ${BRAND.name} (${BRAND.domain})`;
     window.scrollTo(0, 0);
 
+    // Gère un clic sur un lien de désinscription (?unsubscribe=TOKEN)
     const params = new URLSearchParams(window.location.search);
-    if (params.get('unsubscribe') === '1' && params.get('email')) {
-      const target = params.get('email') || '';
-      const token = params.get('token') || '';
-      setUnsubEmail(target);
-      setUnsubState('working');
-      void unsubscribeNewsletterPublic({ email: target, token })
-        .then(() => setUnsubState('done'))
-        .catch((err: unknown) => {
-          const e2 = err as Error;
-          setUnsubError(e2?.message || 'Impossible de traiter la désinscription.');
-          setUnsubState('error');
+    const unsubToken = params.get('unsubscribe');
+    if (unsubToken) {
+      fetch(`${API_BASE}/api/public/newsletter/unsubscribe?token=${encodeURIComponent(unsubToken)}`)
+        .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+          setUnsubNotice({
+            ok,
+            text: ok
+              ? d.message || 'Vous êtes bien désinscrit(e) de la newsletter Nodexia.'
+              : d.error || 'Lien de désinscription invalide ou expiré.',
+          });
+        })
+        .catch(() => {
+          setUnsubNotice({ ok: false, text: 'Impossible de traiter la désinscription pour le moment.' });
         });
     }
+
+    // Charge les éditions publiées
+    fetch(`${API_BASE}/api/public/newsletter/archive`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data: { ok?: boolean; editions?: NewsletterCampaign[] }) => {
+        if (data?.ok && Array.isArray(data.editions)) {
+          setEditions(data.editions);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setLoadingArchive(false));
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-      setFeedback('Veuillez saisir une adresse e-mail valide.');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setStatus('error');
+      setFeedback('Veuillez saisir une adresse e-mail valide.');
       return;
     }
     setStatus('loading');
     setFeedback('');
     try {
-      const res = await subscribeNewsletterPublic({
-        email: clean,
-        name: name.trim() || undefined,
-        source: 'page_newsletter',
+      const res = await fetch(`${API_BASE}/api/public/newsletter/subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, name: name.trim(), source: 'page_newsletter' }),
       });
-      setStatus('success');
-      setFeedback(
-        res.alreadySubscribed
-          ? `L'adresse ${clean} est déjà abonnée à la newsletter ${BRAND.name}.`
-          : `Bienvenue ! Un e-mail de confirmation vient d'être envoyé depuis ${BRAND.newsletterEmail} vers ${clean}.`
-      );
-      setName('');
-      setEmail('');
-    } catch (err: unknown) {
-      const e2 = err as Error;
-      setFeedback(e2?.message || 'Inscription impossible pour le moment.');
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string };
+      if (res.ok && data.ok) {
+        setStatus('success');
+        setFeedback(data.message || 'Inscription confirmée ! Vérifiez votre boîte e-mail.');
+        setName('');
+        setEmail('');
+      } else {
+        setStatus('error');
+        setFeedback(data.error || 'Erreur lors de l’inscription.');
+      }
+    } catch {
       setStatus('error');
+      setFeedback('Serveur temporairement injoignable. Réessayez dans un instant.');
     }
   };
 
   return (
     <div className="min-h-screen bg-mist text-ink flex flex-col overflow-x-hidden">
       <header className="sticky top-0 z-40 bg-paper border-b-[3px] border-ink">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-4">
           <a href="/" aria-label="Nodexia — accueil">
             <Logo className="h-14 w-auto" width={66} height={56} />
           </a>
           <div className="flex items-center gap-2 sm:gap-3">
             <a href="/" className="nx-btn nx-btn-ghost !py-2 !px-4 !text-xs">
               <ArrowLeft className="w-4 h-4" />
-              <span>Accueil</span>
+              <span className="hidden sm:inline">Retour à l’accueil</span>
+              <span className="sm:hidden">Accueil</span>
             </a>
             <ThemeToggle />
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-10">
-        {unsubState !== 'none' && (
-          <section className="nx-card p-6 sm:p-8 text-center space-y-3">
-            <span className="nx-icon nx-tone-1">
-              <BellOff className="w-6 h-6" />
-            </span>
-            {unsubState === 'working' && <p className="font-bold">Désinscription de {unsubEmail} en cours…</p>}
-            {unsubState === 'done' && (
-              <>
-                <h1 className="nx-title text-2xl">Vous êtes désinscrit</h1>
-                <p className="nx-muted text-sm max-w-md mx-auto">
-                  L’adresse <strong>{unsubEmail}</strong> ne recevra plus la newsletter {BRAND.name}. Vous pouvez vous réinscrire ci-dessous quand vous voulez.
-                </p>
-              </>
-            )}
-            {unsubState === 'error' && (
-              <p className="font-bold text-coral">{unsubError}</p>
-            )}
-          </section>
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-12">
+        {unsubNotice && (
+          <div
+            role="status"
+            className={`nx-card p-5 text-sm font-bold ${unsubNotice.ok ? 'text-mint' : 'text-coral'}`}
+          >
+            {unsubNotice.text}
+          </div>
         )}
 
-        <section className="nx-card p-6 sm:p-10 md:p-12 space-y-6">
-          <div className="text-center space-y-3">
-            <span className="nx-chip nx-tone-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              Newsletter officielle · {BRAND.newsletterEmail}
-            </span>
-            <h1 className="nx-title text-3xl sm:text-4xl lg:text-5xl">
-              Rejoignez la newsletter {BRAND.name}
-            </h1>
-            <p className="nx-muted text-base sm:text-lg max-w-2xl mx-auto">
-              Restez au courant de nos nouveaux projets (Kazilangu, Kivu Store, applications et systèmes sur mesure),
-              de nos promotions et de nos conseils pratiques.
-            </p>
-          </div>
+        {/* HERO + FORMULAIRE D'INSCRIPTION */}
+        <section className="nx-card nx-card-ink p-7 sm:p-12 text-center space-y-6">
+          <span className="nx-chip nx-tone-2">
+            <Mail className="w-3.5 h-3.5" />
+            Newsletter Officielle · newsletter@{BRAND.domain}
+          </span>
+          <h1 className="nx-title text-3xl sm:text-5xl">La Newsletter {BRAND.name}</h1>
+          <p className="nx-muted-dark text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
+            Nos lancements de projets (sites web, apps, IA, Mobile Money), nos offres promotionnelles et des conseils
+            concrets pour développer votre activité en ligne.
+          </p>
 
           {status === 'success' ? (
-            <div className="max-w-lg mx-auto rounded-2xl border-[3px] border-ink bg-mint text-[#151515] p-6 text-center space-y-3">
-              <CheckCircle2 className="w-10 h-10 mx-auto" />
-              <p className="font-bold text-sm sm:text-base">{feedback}</p>
-              <button
-                type="button"
-                onClick={() => setStatus('idle')}
-                className="nx-btn nx-btn-ghost !py-2 !px-4 !text-xs"
-              >
-                Inscrire une autre adresse
-              </button>
+            <div className="inline-flex items-center gap-2 px-6 py-4 rounded-full bg-[var(--nx-invert-fg)] text-[var(--nx-invert-bg)] font-bold text-sm">
+              <CheckCircle className="w-5 h-5 shrink-0" />
+              <span>{feedback}</span>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="max-w-xl mx-auto space-y-4" noValidate>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <label htmlFor="nl-page-name" className="block text-sm font-bold mb-1.5">
-                    Votre prénom (optionnel)
-                  </label>
-                  <input
-                    id="nl-page-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex : Patrick"
-                    className="nx-input"
-                    disabled={status === 'loading'}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="nl-page-email" className="block text-sm font-bold mb-1.5">
-                    Votre adresse e-mail *
-                  </label>
-                  <input
-                    id="nl-page-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (status === 'error') setStatus('idle');
-                    }}
-                    placeholder="vous@exemple.com"
-                    className="nx-input"
-                    disabled={status === 'loading'}
-                  />
-                </div>
+            <form onSubmit={handleSubscribe} className="max-w-xl mx-auto space-y-3" noValidate>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Votre prénom (optionnel)"
+                  className="nx-input sm:col-span-5"
+                  disabled={status === 'loading'}
+                />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (status === 'error') setStatus('idle');
+                  }}
+                  placeholder="Votre adresse e-mail *"
+                  className="nx-input sm:col-span-7"
+                  disabled={status === 'loading'}
+                />
               </div>
-
-              {status === 'error' && (
-                <p role="alert" className="text-sm font-bold text-coral text-center">
-                  {feedback}
-                </p>
-              )}
-
               <button
                 type="submit"
                 disabled={status === 'loading'}
-                className="nx-btn nx-btn-primary w-full text-base disabled:opacity-60"
+                className="nx-btn nx-btn-primary w-full sm:w-auto disabled:opacity-60"
               >
                 {status === 'loading' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
-                {status === 'loading' ? 'Inscription en cours…' : 'Je m’inscris gratuitement'}
+                {status === 'loading' ? 'Inscription…' : 'Rejoindre la newsletter'}
               </button>
-
-              <p className="text-xs nx-muted text-center flex items-center justify-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 shrink-0 text-mint" />
-                <span>Zéro spam · Désinscription possible en 1 clic à tout moment.</span>
+              {status === 'error' && <p className="text-sm font-bold text-coral">{feedback}</p>}
+              <p className="text-xs nx-muted-dark">
+                100 % gratuit · Zéro spam · Désinscription en 1 clic dans chaque e-mail.
               </p>
             </form>
           )}
         </section>
 
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {highlights.map((h, idx) => (
-            <div key={h.title} className="nx-card p-6 space-y-2.5">
-              <span className={`nx-icon nx-tone-${idx + 2}`}>
-                <Mail className="w-5 h-5" />
+        {/* ARCHIVE DES ÉDITIONS PUBLIÉES */}
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="nx-chip nx-tone-4 mb-2">
+                <Newspaper className="w-3.5 h-3.5" />
+                Éditions publiées
               </span>
-              <h2 className="font-display font-black uppercase text-base">{h.title}</h2>
-              <p className="text-sm nx-muted leading-relaxed">{h.desc}</p>
+              <h2 className="nx-title text-2xl sm:text-3xl">Dernières newsletters</h2>
             </div>
-          ))}
+            <span className="text-xs font-bold nx-muted">
+              {editions.length} édition{editions.length > 1 ? 's' : ''} en ligne
+            </span>
+          </div>
+
+          {loadingArchive ? (
+            <div className="nx-card p-8 text-center text-sm font-bold nx-muted">
+              Chargement des éditions…
+            </div>
+          ) : editions.length === 0 ? (
+            <div className="nx-card p-10 text-center space-y-2">
+              <Newspaper className="w-9 h-9 mx-auto nx-muted" />
+              <p className="font-bold">Les prochaines éditions apparaîtront ici dès leur publication.</p>
+              <p className="text-sm nx-muted">
+                Inscrivez-vous ci-dessus pour recevoir la toute première édition directement dans votre boîte mail.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {editions.map((ed) => (
+                <article key={ed.id} className="nx-card p-6 sm:p-8 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="nx-chip nx-tone-2 !text-[11px]">{ed.tag || 'Actualités'}</span>
+                    <span className="text-xs font-bold nx-muted">{formatDateLong(ed.sentAt || ed.createdAt)}</span>
+                  </div>
+
+                  <h3 className="font-display font-black text-2xl sm:text-3xl leading-tight">{ed.title}</h3>
+
+                  {ed.coverImageUrl && (
+                    <img
+                      src={ed.coverImageUrl}
+                      alt={ed.title}
+                      loading="lazy"
+                      className="w-full rounded-2xl border-[3px] border-ink object-cover max-h-[420px]"
+                    />
+                  )}
+
+                  {ed.intro && <p className="text-base font-bold leading-relaxed">{ed.intro}</p>}
+
+                  <div className="text-sm sm:text-base leading-relaxed nx-muted whitespace-pre-wrap">
+                    {ed.body}
+                  </div>
+
+                  {ed.images && ed.images.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                      {ed.images.map((im, idx) => (
+                        <figure key={`${ed.id}-img-${idx}`} className="space-y-1.5">
+                          {im.linkUrl ? (
+                            <a href={im.linkUrl} target="_blank" rel="noopener noreferrer">
+                              <img
+                                src={im.url}
+                                alt={im.caption || ed.title}
+                                loading="lazy"
+                                className="w-full rounded-2xl border-2 border-ink object-cover max-h-64 hover:opacity-95"
+                              />
+                            </a>
+                          ) : (
+                            <img
+                              src={im.url}
+                              alt={im.caption || ed.title}
+                              loading="lazy"
+                              className="w-full rounded-2xl border-2 border-ink object-cover max-h-64"
+                            />
+                          )}
+                          {im.caption && <figcaption className="text-xs nx-muted italic">{im.caption}</figcaption>}
+                        </figure>
+                      ))}
+                    </div>
+                  )}
+
+                  {ed.buttons && ed.buttons.length > 0 && (
+                    <div className="flex flex-wrap gap-3 pt-2">
+                      {ed.buttons.map((b, idx) => (
+                        <a
+                          key={`${ed.id}-btn-${idx}`}
+                          href={b.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`nx-btn !py-2.5 !px-5 !text-xs ${
+                            b.style === 'secondary' ? 'nx-btn-ghost' : 'nx-btn-primary'
+                          }`}
+                        >
+                          <span>{b.label}</span>
+                          <ArrowUpRight className="w-4 h-4" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
 

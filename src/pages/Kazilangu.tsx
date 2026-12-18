@@ -5,57 +5,55 @@ import ThemeToggle from '../components/ThemeToggle';
 import Footer from '../components/Footer';
 import FloatingWhatsApp from '../components/FloatingWhatsApp';
 
-// Fiche projet aux couleurs éditoriales de Kazilangu (obsidienne #0A0C0B, cuivre #B86E1D, or cuivré #F1B973).
+// Fiche projet aux couleurs exactes de Kazilangu (obsidienne #0A0C0B, cuivre #B86E1D, or cuivré #E5A95C).
 const KZ = {
   dark: '#0A0C0B',
   copper: '#B86E1D',
-  gold: '#F1B973',
+  gold: '#E5A95C',
   text: '#FAF8F4',
 };
 
 const SITE_URL = 'https://kazilangu.cv';
 const STUDIO_URL = 'https://app.kazilangu.cv/studio';
-const LETTER_URL = 'https://app.kazilangu.cv/lettre';
 
 const targets = [
   {
     icon: FileText,
-    text: "Les candidats, étudiants et professionnels en RDC et dans les Grands Lacs qui veulent un CV clair et prêt à l'emploi en PDF A4.",
+    text: "Les candidats et jeunes diplômés en RDC et dans les Grands Lacs qui veulent un CV clair, lisible et prêt en PDF A4 en 2 minutes.",
   },
   {
     icon: Sparkles,
-    text: "Ceux qui souhaitent un accompagnement IA pour reformuler leurs expériences et rédiger une lettre de motivation sur mesure.",
+    text: "Ceux qui souhaitent rédiger une lettre de motivation personnalisée et reformuler leurs expériences grâce à l'IA Gemini.",
   },
   {
     icon: Smartphone,
-    text: "Les utilisateurs sur téléphone : interface 100 % mobile, application web installable (PWA) et paiement par Mobile Money.",
+    text: "Les utilisateurs sur téléphone : interface 100 % mobile-first, installable en application gratuite (PWA) et paiement Mobile Money.",
   },
 ];
 
 const features = [
-  '6 modèles de CV professionnels (ATS & Design) avec aperçu en direct et export PDF A4 haute netteté',
-  'Studio CV guidé en 3 étapes avec recadrage photo, ordre des rubriques glisser-déposer et sauvegarde cloud',
-  'Générateur de lettres de motivation boosté à l’IA Gemini (quota quotidien gratuit + bibliothèque de lettres)',
-  'Connexion rapide Google, Facebook ou e-mail avec synchronisation multi-sous-domaines',
-  'Paiement Mobile Money (M-Pesa, Airtel Money, Orange Money) en USD & CDF via pawaPay v2 + codes promo',
-  'Application web installable gratuitement (PWA) + espace administration complet (messages, promos, newsletter)',
+  'Studio CV interactif en 3 étapes avec aperçu en direct et 6 modèles professionnels exportables en PDF A4 vectoriel',
+  'Assistant IA Gemini intégré (reformulation de CV + rédaction complète de lettres de motivation sur mesure)',
+  'Bibliothèque personnelle cloud : sauvegarde des CV et lettres, duplication et adaptation rapide à chaque offre',
+  'Système de crédits (3 crédits offerts dès l’inscription) avec recharge Mobile Money pawaPay en USD et CDF + codes promo',
+  'Application web installable gratuitement (PWA) avec mode sombre / clair et connexion Google, Facebook ou e-mail',
+  'Architecture multi-sous-domaines (kazilangu.cv, app., api., admin.) avec messagerie pro et newsletter intégrées',
 ];
 
 const tech = [
   'React',
   'TypeScript',
-  'Tailwind',
-  'Firebase Hosting & Auth',
-  'Cloudflare Workers & R2',
+  'Tailwind CSS',
   'Gemini IA',
-  'pawaPay',
-  'Resend',
+  'Firebase',
+  'Cloudflare Workers & R2',
+  'pawaPay Mobile Money',
   'PWA',
 ];
 
 export default function Kazilangu() {
   useEffect(() => {
-    document.title = 'Kazilangu — Studio CV & Lettres de motivation IA · Nodexia';
+    document.title = 'Kazilangu — studio CV & lettres de motivation IA · Nodexia';
     window.scrollTo(0, 0);
   }, []);
 
@@ -82,7 +80,7 @@ export default function Kazilangu() {
         style={{ background: `linear-gradient(180deg, ${KZ.dark} 0%, ${KZ.dark} 55%, var(--nx-mist) 55%)` }}
       >
         <article className="max-w-6xl mx-auto px-4 sm:px-6">
-          {/* Affiche haute définition Kazilangu */}
+          {/* Visuel principal */}
           <figure
             className="rounded-[28px] overflow-hidden border-[3px] shadow-[8px_8px_0_rgba(0,0,0,0.45)]"
             style={{ borderColor: KZ.gold }}
@@ -93,7 +91,7 @@ export default function Kazilangu() {
               sizes="(min-width: 1152px) 1104px, 100vw"
               width={2400}
               height={1500}
-              alt="Kazilangu : Studio CV PDF A4, lettres de motivation IA Gemini, Mobile Money et application PWA"
+              alt="Kazilangu : studio de création de CV professionnels et lettres de motivation IA sur ordinateur et mobile."
               className="w-full h-auto block"
               fetchPriority="high"
             />
@@ -108,13 +106,13 @@ export default function Kazilangu() {
               className="font-display font-black uppercase tracking-[3px] text-xs sm:text-sm mb-3"
               style={{ color: KZ.gold }}
             >
-              Réalisation · Carrière &amp; IA · RDC &amp; Grands Lacs
+              Réalisation · SaaS &amp; IA · Carrière &amp; Emploi
             </p>
             <h1 className="nx-title text-3xl sm:text-4xl lg:text-5xl !tracking-[2px] mb-5">
-              Kazilangu <span style={{ color: KZ.gold }}>—</span> Studio CV &amp; Lettres de motivation IA
+              Kazilangu <span style={{ color: KZ.gold }}>—</span> studio CV &amp; lettres IA
             </h1>
             <p className="nx-accent text-3xl sm:text-4xl mb-8" style={{ color: KZ.gold }}>
-              « Votre carrière mérite un dossier impeccable. »
+              « Votre CV pro et votre lettre de motivation prêts en 2 minutes. »
             </p>
 
             <div className="grid lg:grid-cols-[1.2fr_1fr] gap-10">
@@ -126,9 +124,9 @@ export default function Kazilangu() {
                   En quelques mots
                 </h2>
                 <p className="text-lg leading-relaxed mb-8">
-                  Kazilangu permet à chaque candidat de créer un CV structuré et une lettre de motivation convaincante
-                  en quelques minutes depuis son téléphone ou son ordinateur. L’IA Gemini aide à reformuler les
-                  expériences, les 6 modèles sortent en PDF A4 net, et les recharges se font en Mobile Money.
+                  Kazilangu accompagne les chercheurs d’emploi en RDC et dans la région des Grands Lacs : un studio
+                  moderne pour composer un CV irréprochable (6 modèles PDF A4), rédiger des lettres de motivation
+                  ciblées avec l’IA Gemini et payer facilement en USD ou CDF via Mobile Money (pawaPay).
                 </p>
 
                 <h2
@@ -157,7 +155,7 @@ export default function Kazilangu() {
                   className="font-display font-black uppercase tracking-widest text-sm mb-4"
                   style={{ color: KZ.gold }}
                 >
-                  Ce qu’on a construit
+                  Ce qu'on a construit
                 </h2>
                 <ul className="space-y-2.5 mb-8">
                   {features.map((f) => (
@@ -184,7 +182,7 @@ export default function Kazilangu() {
                     <li
                       key={t}
                       className="px-3 py-1 rounded-full text-sm font-bold border-2"
-                      style={{ borderColor: KZ.gold, background: '#1A1E1C' }}
+                      style={{ borderColor: KZ.gold, background: KZ.copper, color: '#fff' }}
                     >
                       {t}
                     </li>
@@ -194,36 +192,27 @@ export default function Kazilangu() {
             </div>
 
             <div
-              className="mt-10 pt-8 border-t-2 flex flex-col sm:flex-row flex-wrap gap-3 items-center justify-between"
+              className="mt-10 pt-8 border-t-2 flex flex-col sm:flex-row gap-3 items-center justify-between"
               style={{ borderColor: `${KZ.gold}55` }}
             >
-              <div className="flex flex-wrap gap-3 w-full sm:w-auto">
+              <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
                 <a
                   href={SITE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="nx-btn text-sm w-full sm:w-auto"
+                  className="nx-btn text-base w-full sm:w-auto"
                   style={{ background: KZ.copper, color: '#fff', borderColor: KZ.gold }}
                 >
-                  Voir le site <ArrowUpRight className="w-4 h-4" />
+                  Ouvrir kazilangu.cv <ArrowUpRight className="w-5 h-5" />
                 </a>
                 <a
                   href={STUDIO_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="nx-btn text-sm w-full sm:w-auto"
-                  style={{ background: '#1A1E1C', color: KZ.gold, borderColor: KZ.gold }}
+                  className="nx-btn text-base w-full sm:w-auto"
+                  style={{ background: 'transparent', color: KZ.text, borderColor: KZ.gold }}
                 >
-                  Ouvrir le Studio CV <ArrowUpRight className="w-4 h-4" />
-                </a>
-                <a
-                  href={LETTER_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="nx-btn text-sm w-full sm:w-auto"
-                  style={{ background: '#1A1E1C', color: KZ.text, borderColor: `${KZ.gold}88` }}
-                >
-                  Lettre IA <ArrowUpRight className="w-4 h-4" />
+                  Essayer le Studio CV <ArrowUpRight className="w-5 h-5" />
                 </a>
               </div>
               <span className="text-sm opacity-80">kazilangu.cv</span>
