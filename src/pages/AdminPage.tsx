@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardList,
+  Eye,
   Inbox,
   KeyRound,
   LogOut,
@@ -24,6 +25,7 @@ import {
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
 import NewsletterAdminPanel from '../components/NewsletterAdminPanel';
+import RichEmailBlockEditor, { createDefaultTextBlock, RichBlocksPreview } from '../components/RichEmailBlockEditor';
 import { BRAND } from '../lib/brand';
 import {
   createOrder,
@@ -43,6 +45,7 @@ import {
   updateOrder,
   upsertMailbox,
   type MailboxItem,
+  type EmailContentBlock,
   type MailMessage,
   type MailSession,
   type OrderItem,
@@ -139,14 +142,12 @@ export default function AdminPage() {
   const [replyBody, setReplyBody] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
 
-  // Formulaire nouveau message
+  // Formulaire nouveau message riche (Texte + Photos R2 + Boutons déplaçables)
   const [composeFrom, setComposeFrom] = useState('contact');
   const [composeTo, setComposeTo] = useState('');
   const [composeToName, setComposeToName] = useState('');
   const [composeSubject, setComposeSubject] = useState('');
-  const [composeBody, setComposeBody] = useState('');
-  const [composeCtaLabel, setComposeCtaLabel] = useState('');
-  const [composeCtaUrl, setComposeCtaUrl] = useState('');
+  const [composeBlocks, setComposeBlocks] = useState<EmailContentBlock[]>(() => [createDefaultTextBlock('')]);
   const [sendingCompose, setSendingCompose] = useState(false);
 
   // Formulaire gestion des 20 boîtes (Admin)
@@ -425,15 +426,17 @@ export default function AdminPage() {
     setComposeTo(order.clientEmail || '');
     setComposeToName(order.clientName);
     setComposeSubject(`Suivi de votre commande [${order.id}] — ${order.service}`);
-    setComposeBody(
-      `Nous revenons vers vous concernant votre projet « ${order.service} » (référence ${order.id}).\n\n` +
-        (order.amount > 0
-          ? `Montant convenu : ${order.amount} ${order.currency}` +
-            (order.depositPaid > 0 ? ` (acompte reçu : ${order.depositPaid} ${order.currency})` : '') +
-            `.\n\n`
-          : '') +
-        `N'hésitez pas à répondre directement à cet e-mail ou sur WhatsApp (${BRAND.whatsappDisplay}) pour toute question.`
-    );
+    setComposeBlocks([
+      createDefaultTextBlock(
+        `Nous revenons vers vous concernant votre projet « ${order.service} » (référence ${order.id}).\n\n` +
+          (order.amount > 0
+            ? `Montant convenu : ${order.amount} ${order.currency}` +
+              (order.depositPaid > 0 ? ` (acompte reçu : ${order.depositPaid} ${order.currency})` : '') +
+              `.\n\n`
+            : '') +
+          `N'hésitez pas à répondre directement à cet e-mail ou sur WhatsApp (${BRAND.whatsappDisplay}) pour toute question.`
+      ),
+    ]);
     setTab('compose');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -535,9 +538,8 @@ export default function AdminPage() {
         toEmail: composeTo.trim(),
         toName: composeToName.trim() || undefined,
         subject: composeSubject.trim(),
-        bodyText: composeBody.trim(),
-        ctaLabel: composeCtaLabel.trim() || undefined,
-        ctaUrl: composeCtaUrl.trim() || undefined,
+        bodyText: '',
+        blocks: composeBlocks,
       });
       if (res.sentMessage) {
         setMessages((prev) => [res.sentMessage!, ...prev]);
@@ -545,9 +547,7 @@ export default function AdminPage() {
       setComposeTo('');
       setComposeToName('');
       setComposeSubject('');
-      setComposeBody('');
-      setComposeCtaLabel('');
-      setComposeCtaUrl('');
+      setComposeBlocks([createDefaultTextBlock('')]);
       setTab('inbox');
       setFilterMode('outbound');
       notify('ok', `E-mail envoyé avec succès depuis ${res.from} vers ${res.to} !`);
@@ -1645,140 +1645,132 @@ export default function AdminPage() {
         )}
 
         {/* ================================================================= */}
-        {/* ONGLET 3 : RÉDIGER UN NOUVEL E-MAIL                               */}
+        {/* ONGLET 3 : RÉDIGER UN NOUVEL E-MAIL RICHE (PHOTOS R2 + BOUTONS) */}
         {/* ================================================================= */}
         {tab === 'compose' && (
-          <form onSubmit={handleSendCompose} className="max-w-2xl mx-auto nx-card p-5 sm:p-8 space-y-5">
-            <div className="space-y-1">
-              <span className="nx-chip nx-tone-3">Envoi professionnel</span>
-              <h2 className="nx-title text-xl sm:text-2xl">Nouveau message</h2>
-              <p className="text-xs nx-muted">
-                L’e-mail partira avec le gabarit officiel {BRAND.name} et votre signature d’entreprise.
-              </p>
-            </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form onSubmit={handleSendCompose} className="min-w-0 lg:col-span-7 nx-card p-5 sm:p-6 space-y-4">
+              <div className="space-y-1">
+                <span className="nx-chip nx-tone-3">Éditeur Pro · Photos R2 &amp; Blocs</span>
+                <h2 className="nx-title text-xl">Nouveau message</h2>
+                <p className="text-xs nx-muted">
+                  Importez des photos directement (compression auto), choisissez leur taille et déplacez vos blocs.
+                </p>
+              </div>
 
-            <div>
-              <label htmlFor="compose-from" className="block text-sm font-bold mb-1.5">
-                Expéditeur (boîte @{session.domain}) *
-              </label>
-              <select
-                id="compose-from"
-                value={composeFrom}
-                onChange={(e) => setComposeFrom(e.target.value)}
-                disabled={session.role === 'mailbox'}
-                className="nx-input"
-              >
-                {mailboxes
-                  .filter((b) => b.active)
-                  .map((b) => (
-                    <option key={b.localPart} value={b.localPart}>
-                      {b.displayName} &lt;{b.email}&gt;
-                    </option>
-                  ))}
-              </select>
-            </div>
+              <div>
+                <label htmlFor="compose-from" className="block text-xs font-bold mb-1">
+                  Expéditeur (boîte @{session.domain}) *
+                </label>
+                <select
+                  id="compose-from"
+                  value={composeFrom}
+                  onChange={(e) => setComposeFrom(e.target.value)}
+                  disabled={session.role === 'mailbox'}
+                  className="nx-input !py-2 !text-sm"
+                >
+                  {mailboxes
+                    .filter((b) => b.active)
+                    .map((b) => (
+                      <option key={b.localPart} value={b.localPart}>
+                        {b.displayName} &lt;{b.email}&gt;
+                      </option>
+                    ))}
+                </select>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="min-w-0">
-                <label htmlFor="compose-to" className="block text-sm font-bold mb-1.5">
-                  E-mail du destinataire *
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label htmlFor="compose-to" className="block text-xs font-bold mb-1">
+                    E-mail du destinataire *
+                  </label>
+                  <input
+                    id="compose-to"
+                    type="email"
+                    required
+                    value={composeTo}
+                    onChange={(e) => setComposeTo(e.target.value)}
+                    placeholder="client@exemple.com"
+                    className="nx-input !py-2 !text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="compose-name" className="block text-xs font-bold mb-1">
+                    Nom du destinataire (optionnel)
+                  </label>
+                  <input
+                    id="compose-name"
+                    type="text"
+                    value={composeToName}
+                    onChange={(e) => setComposeToName(e.target.value)}
+                    placeholder="Ex : Patrick Kabongo"
+                    className="nx-input !py-2 !text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="compose-subject" className="block text-xs font-bold mb-1">
+                  Objet *
                 </label>
                 <input
-                  id="compose-to"
-                  type="email"
+                  id="compose-subject"
+                  type="text"
                   required
-                  value={composeTo}
-                  onChange={(e) => setComposeTo(e.target.value)}
-                  placeholder="client@exemple.com"
-                  className="nx-input"
+                  value={composeSubject}
+                  onChange={(e) => setComposeSubject(e.target.value)}
+                  placeholder="Ex : Proposition & maquettes pour votre projet — Nodexia"
+                  className="nx-input !py-2 !text-sm"
                 />
               </div>
-              <div className="min-w-0">
-                <label htmlFor="compose-name" className="block text-sm font-bold mb-1.5">
-                  Nom du destinataire (optionnel)
-                </label>
-                <input
-                  id="compose-name"
-                  type="text"
-                  value={composeToName}
-                  onChange={(e) => setComposeToName(e.target.value)}
-                  placeholder="Ex : Patrick Kabongo"
-                  className="nx-input"
-                />
-              </div>
-            </div>
 
-            <div>
-              <label htmlFor="compose-subject" className="block text-sm font-bold mb-1.5">
-                Objet *
-              </label>
-              <input
-                id="compose-subject"
-                type="text"
-                required
-                value={composeSubject}
-                onChange={(e) => setComposeSubject(e.target.value)}
-                placeholder="Ex : Devis pour votre site web — Nodexia"
-                className="nx-input"
+              <RichEmailBlockEditor
+                token={session.token}
+                blocks={composeBlocks}
+                onChange={setComposeBlocks}
+                onNotify={notify}
               />
-            </div>
 
-            <div>
-              <label htmlFor="compose-body" className="block text-sm font-bold mb-1.5">
-                Message *
-              </label>
-              <textarea
-                id="compose-body"
-                rows={7}
-                required
-                value={composeBody}
-                onChange={(e) => setComposeBody(e.target.value)}
-                placeholder="Rédigez votre message ici…"
-                className="nx-input resize-y"
-              />
-            </div>
+              <button
+                type="submit"
+                disabled={sendingCompose}
+                className="nx-btn nx-btn-primary w-full disabled:opacity-60"
+              >
+                <Send className="w-4 h-4" />
+                {sendingCompose ? 'Envoi en cours…' : `Envoyer depuis ${composeFrom}@${session.domain}`}
+              </button>
+            </form>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t-2 border-ink/15">
-              <div className="min-w-0">
-                <label htmlFor="compose-cta-label" className="block text-xs font-bold nx-muted mb-1">
-                  Bouton d’action optionnel (texte)
-                </label>
-                <input
-                  id="compose-cta-label"
-                  type="text"
-                  value={composeCtaLabel}
-                  onChange={(e) => setComposeCtaLabel(e.target.value)}
-                  placeholder="Ex : Voir la maquette"
-                  className="nx-input !text-sm"
-                />
+            {/* APERÇU EN DIRECT DU MAIL */}
+            <div className="min-w-0 lg:col-span-5 space-y-2.5 lg:sticky lg:top-28">
+              <div className="text-xs font-display font-black uppercase tracking-wider inline-flex items-center gap-1.5 nx-muted">
+                <Eye className="w-4 h-4" />
+                Aperçu de l’e-mail reçu par le client
               </div>
-              <div className="min-w-0">
-                <label htmlFor="compose-cta-url" className="block text-xs font-bold nx-muted mb-1">
-                  Lien du bouton (https://…)
-                </label>
-                <input
-                  id="compose-cta-url"
-                  type="url"
-                  value={composeCtaUrl}
-                  onChange={(e) => setComposeCtaUrl(e.target.value)}
-                  placeholder="https://nodexia.cv"
-                  className="nx-input !text-sm"
-                />
+              <div className="rounded-2xl border-[3px] border-[#161616] overflow-hidden bg-white text-[#161616] shadow-lg">
+                <div className="bg-[#131314] px-5 py-4 border-b-4 border-[#FFC857] flex items-center justify-between gap-2">
+                  <span className="font-display font-black uppercase tracking-widest text-sm text-[#F8F7F4]">
+                    {BRAND.name}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#FFC857]">{composeFrom}@{session.domain}</span>
+                </div>
+                <div className="p-5 space-y-3.5 text-sm">
+                  <h3 className="font-display font-black text-lg leading-tight">
+                    {composeSubject || 'Objet de votre message'}
+                  </h3>
+                  <p className="font-bold text-xs">
+                    {composeToName ? `Bonjour ${composeToName},` : 'Bonjour,'}
+                  </p>
+                  <RichBlocksPreview blocks={composeBlocks} />
+                </div>
+                <div className="bg-[#F6F4F0] px-5 py-3 border-t border-[#E2DED6] text-[10px] text-[#52525B]">
+                  Réponse directe à {composeFrom}@{session.domain} · © {new Date().getFullYear()} {BRAND.name}
+                </div>
               </div>
             </div>
-
-            <button
-              type="submit"
-              disabled={sendingCompose}
-              className="nx-btn nx-btn-primary w-full disabled:opacity-60"
-            >
-              <Send className="w-4 h-4" />
-              {sendingCompose ? 'Envoi en cours…' : `Envoyer depuis ${composeFrom}@${session.domain}`}
-            </button>
-          </form>
+          </div>
         )}
 
-        {/* ================================================================= */}
         {/* ONGLET NEWSLETTER : ABONNÉS + CRÉATION RICHE + ENVOI RESEND */}
         {tab === 'newsletter' && session.role === 'admin' && (
           <NewsletterAdminPanel token={session.token} onNotify={notify} />

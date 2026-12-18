@@ -222,6 +222,7 @@ export async function sendMailMessage(
     toName?: string;
     subject: string;
     bodyText: string;
+    blocks?: EmailContentBlock[];
     ctaLabel?: string;
     ctaUrl?: string;
     replyToMessageKey?: string;
@@ -331,6 +332,7 @@ export interface NewsletterCampaign {
   coverImageUrl: string;
   images: NewsletterImageBlock[];
   buttons: NewsletterButtonBlock[];
+  blocks?: EmailContentBlock[];
   publishToWeb: boolean;
   status: 'draft' | 'sent';
   sentCount: number;
@@ -399,5 +401,76 @@ export async function sendNewsletterCampaign(
     method: 'POST',
     token,
     body: payload,
+  });
+}
+
+
+export type BlockAlign = 'left' | 'center' | 'right';
+export type ImageWidthPct = 25 | 50 | 75 | 100;
+
+export type EmailContentBlock =
+  | {
+      id: string;
+      type: 'text';
+      heading?: string;
+      text: string;
+      align?: 'left' | 'center';
+    }
+  | {
+      id: string;
+      type: 'image';
+      url: string;
+      widthPct: ImageWidthPct;
+      align: BlockAlign;
+      rounded?: boolean;
+      caption?: string;
+      linkUrl?: string;
+    }
+  | {
+      id: string;
+      type: 'button';
+      label: string;
+      url: string;
+      style?: 'primary' | 'secondary';
+      align?: BlockAlign;
+    }
+  | {
+      id: string;
+      type: 'divider';
+    };
+
+export interface MediaAssetItem {
+  key: string;
+  filename: string;
+  url: string;
+  mime: string;
+  size: number;
+  uploadedAt: string;
+  owner: string;
+}
+
+export async function uploadMediaFile(token: string, file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`${API_BASE}/api/media/upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; item?: MediaAssetItem; error?: string };
+  if (!res.ok || !data.item) {
+    throw new Error(data.error || `Échec d'importation (HTTP ${res.status})`);
+  }
+  return data.item;
+}
+
+export async function fetchMediaLibrary(token: string) {
+  return apiRequest<{ ok: boolean; items: MediaAssetItem[] }>('/api/media/list', { token });
+}
+
+export async function deleteMediaFile(token: string, key: string) {
+  return apiRequest<{ ok: boolean }>(`/api/media?key=${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    token,
   });
 }

@@ -1,4 +1,16 @@
 import {
+  blocksToPlainText,
+  renderEmailBlocksHtml,
+  sanitizeEmailBlocks,
+  type EmailContentBlock,
+} from './blocks';
+import {
+  deleteMediaObject,
+  handleMediaUpload,
+  listMediaLibrary,
+  servePublicMedia,
+} from './media';
+import {
   buildRichNewsletterHtml,
   generateUnsubToken,
   getCampaigns,
@@ -344,20 +356,30 @@ function buildNodexiaEmailHtml(params: {
   title: string;
   greeting: string;
   bodyText: string;
+  blocks?: EmailContentBlock[];
   ctaLabel?: string;
   ctaUrl?: string;
   senderEmail: string;
   isNoReply?: boolean;
 }): string {
-  const paragraphs = params.bodyText
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p style="margin:0 0 12px;font-size:14px;line-height:1.65;color:#1F1F22;">${escapeHtml(p)}</p>`)
-    .join('');
+  const hasBlocks = Boolean(params.blocks && params.blocks.length > 0);
+  const paragraphs = hasBlocks
+    ? renderEmailBlocksHtml(params.blocks!, {
+        accentBg: '#FFC857',
+        accentFg: '#151515',
+        borderColor: '#161616',
+        textColor: '#1F1F22',
+        mutedColor: '#52525B',
+      })
+    : params.bodyText
+        .split(/\n+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((p) => `<p style="margin:0 0 12px;font-size:14px;line-height:1.65;color:#1F1F22;">${escapeHtml(p)}</p>`)
+        .join('');
 
   const cta =
-    params.ctaLabel && params.ctaUrl
+    !hasBlocks && params.ctaLabel && params.ctaUrl
       ? `<p style="margin:20px 0 6px;"><a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;background:#FFC857;color:#151515;border:2px solid #161616;text-decoration:none;font-weight:800;font-size:13px;padding:11px 22px;border-radius:999px;">${escapeHtml(params.ctaLabel)}</a></p>`
       : '';
 
@@ -469,12 +491,17 @@ export default {
     const brandName = env.BRAND_NAME || 'Nodexia';
     const maxMailboxes = getMaxMailboxes(env);
 
+    // 0. SERVEUR D'IMAGES R2 SÉCURISÉ (PREFIXE ISOLÉ media/, SANS TRAVERSAL, CSP SANDBOX)
+    if (url.pathname.startsWith('/media/') && req.method === 'GET') {
+      return servePublicMedia(env.NODEXIA_MAIL_R2, url.pathname);
+    }
+
     // 1. HEALTH CHECK PUBLIC
     if (url.pathname === '/health' && req.method === 'GET') {
       return json(req, {
         ok: true,
         service: 'nodexia-mail-api',
-        version: '3.0-admin-orders-newsletter',
+        version: '4.0-rich-media-secure',
         domain,
         maxMailboxes,
         r2Ready: Boolean(env.NODEXIA_MAIL_R2),
@@ -782,6 +809,44 @@ export default {
       return json(req, { error: 'Session expirée ou non authentifiée.' }, 401);
     }
 
+    // =========================================================================
+    // MÉDIATHÈQUE R2 SÉCURISÉE (UPLOAD COMPRESSÉ + MAGIC BYTES + QUOTA 500)
+    // =========================================================================
+    const mediaPublicBase = `https://${url.host}`;
+    const mediaOwner = session.role === 'admin' ? 'admin' : `box:${session.mailbox || 'unknown'}`;
+
+    if (url.pathname === '/api/media/upload' && req.method === 'POST') {
+      const up = await handleMediaUpload({
+        req,
+        r2: env.NODEXIA_MAIL_R2,
+        publicBaseUrl: mediaPublicBase,
+        owner: mediaOwner,
+      });
+      if (!up.ok) return json(req, { error: up.error }, up.status);
+      return json(req, { ok: true, item: up.item }, 201);
+    }
+
+    if (url.pathname === '/api/media/list' && req.method === 'GET') {
+      const items = await listMediaLibrary({
+        r2: env.NODEXIA_MAIL_R2,
+        publicBaseUrl: mediaPublicBase,
+        filterOwner: session.role === 'admin' ? undefined : mediaOwner,
+      });
+      return json(req, { ok: true, items });
+    }
+
+    if (url.pathname === '/api/media' && req.method === 'DELETE') {
+      const key = String(url.searchParams.get('key') || '').trim();
+      const del = await deleteMediaObject({
+        r2: env.NODEXIA_MAIL_R2,
+        key,
+        requireOwner: session.role === 'admin' ? undefined : mediaOwner,
+      });
+      if (!del.ok) return json(req, { error: del.error }, del.status);
+      return json(req, { ok: true });
+    }
+
+
 
     // =========================================================================
     // MODULE NEWSLETTER ADMIN (ABONNÉS + CRÉATION + ENVOI EN MASSE VIA RESEND)
@@ -892,8 +957,8 @@ export default {
         testEmail?: string;
       };
       const clean = sanitizeCampaignInput(body);
-      if (!clean.subject || !clean.title || !clean.body) {
-        return json(req, { error: 'Renseignez l’objet, le titre et le contenu de la newsletter.' }, 400);
+      if (!clean.subject || !clean.title || (!clean.body && (!clean.blocks || clean.blocks.length === 0))) {
+        return json(req, { error: 'Renseignez l’objet, le titre et au moins un bloc de contenu.' }, 400);
       }
 
       // Mode 1 : Envoi de test à une seule adresse
@@ -1293,6 +1358,7 @@ export default {
         toName?: string;
         subject?: string;
         bodyText?: string;
+        blocks?: EmailContentBlock[];
         ctaLabel?: string;
         ctaUrl?: string;
         replyToMessageKey?: string;
@@ -1311,9 +1377,12 @@ export default {
 
       const toEmail = String(body.toEmail || '').trim();
       const subject = String(body.subject || `Message de ${brandName}`).trim();
-      const textContent = String(body.bodyText || '').trim();
-      if (!toEmail.includes('@') || textContent.length < 2) {
-        return json(req, { error: 'Renseignez un destinataire valide et un message.' }, 400);
+      const cleanBlocks = sanitizeEmailBlocks(body.blocks);
+      const textContent =
+        String(body.bodyText || '').trim() ||
+        (cleanBlocks.length > 0 ? blocksToPlainText(cleanBlocks) : '');
+      if (!toEmail.includes('@') || (textContent.length < 2 && cleanBlocks.length === 0)) {
+        return json(req, { error: 'Renseignez un destinataire valide et un contenu.' }, 400);
       }
 
       const senderAddress = `${senderBox.localPart}@${domain}`;
@@ -1323,6 +1392,7 @@ export default {
         title: subject,
         greeting: body.toName ? `Bonjour ${body.toName},` : 'Bonjour,',
         bodyText: textContent,
+        blocks: cleanBlocks.length > 0 ? cleanBlocks : undefined,
         ctaLabel: body.ctaLabel?.trim() || undefined,
         ctaUrl: body.ctaUrl?.trim() || undefined,
         senderEmail: senderAddress,

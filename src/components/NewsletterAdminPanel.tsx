@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
   Eye,
-  Image as ImageIcon,
-  Link2,
+  ImagePlus,
+  Loader2,
   Mail,
   Newspaper,
   Plus,
@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { BRAND } from '../lib/brand';
+import { compressImageForEmail, formatBytesFr } from '../lib/imageCompressor';
 import {
   addNewsletterSubscriber,
   deleteNewsletterCampaign,
@@ -23,11 +24,12 @@ import {
   fetchNewsletterSubscribers,
   saveNewsletterDraft,
   sendNewsletterCampaign,
-  type NewsletterButtonBlock,
+  uploadMediaFile,
+  type EmailContentBlock,
   type NewsletterCampaign,
-  type NewsletterImageBlock,
   type NewsletterSubscriber,
 } from '../lib/mailApi';
+import RichEmailBlockEditor, { createDefaultTextBlock, RichBlocksPreview } from './RichEmailBlockEditor';
 
 interface Props {
   token: string;
@@ -51,6 +53,35 @@ function formatDateFr(iso?: string): string {
   }
 }
 
+function legacyCampaignToBlocks(c: NewsletterCampaign): EmailContentBlock[] {
+  if (c.blocks && c.blocks.length > 0) return c.blocks;
+  const list: EmailContentBlock[] = [];
+  if (c.body) list.push({ id: `txt_${c.id}`, type: 'text', text: c.body, align: 'left' });
+  (c.images || []).forEach((im, idx) => {
+    list.push({
+      id: `img_${idx}`,
+      type: 'image',
+      url: im.url,
+      widthPct: 100,
+      align: 'center',
+      rounded: true,
+      caption: im.caption,
+      linkUrl: im.linkUrl,
+    });
+  });
+  (c.buttons || []).forEach((b, idx) => {
+    list.push({
+      id: `btn_${idx}`,
+      type: 'button',
+      label: b.label,
+      url: b.url,
+      style: b.style || 'primary',
+      align: 'left',
+    });
+  });
+  return list.length > 0 ? list : [createDefaultTextBlock('')];
+}
+
 export default function NewsletterAdminPanel({ token, onNotify }: Props) {
   const [subTab, setSubTab] = useState<SubTab>('composer');
   const [subscribers, setSubscribers] = useState<NewsletterSubscriber[]>([]);
@@ -63,15 +94,23 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
   const [tag, setTag] = useState('Actualités');
   const [title, setTitle] = useState('');
   const [intro, setIntro] = useState('');
-  const [body, setBody] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState('');
-  const [images, setImages] = useState<NewsletterImageBlock[]>([]);
-  const [buttons, setButtons] = useState<NewsletterButtonBlock[]>([
-    { label: 'Découvrir sur nodexia.cv', url: 'https://nodexia.cv', style: 'primary' },
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [blocks, setBlocks] = useState<EmailContentBlock[]>([
+    createDefaultTextBlock(''),
+    {
+      id: 'btn_init',
+      type: 'button',
+      label: 'Découvrir sur nodexia.cv',
+      url: 'https://nodexia.cv',
+      style: 'primary',
+      align: 'left',
+    },
   ]);
   const [publishToWeb, setPublishToWeb] = useState(true);
   const [testEmail, setTestEmail] = useState('');
   const [busyAction, setBusyAction] = useState<'draft' | 'test' | 'send' | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   // Subscribers state
   const [subSearch, setSubSearch] = useState('');
@@ -89,8 +128,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
       setSubscribers(sRes.subscribers);
       setCampaigns(cRes.campaigns);
     } catch (err: unknown) {
-      const e = err as Error;
-      onNotify('err', e?.message || 'Impossible de charger la newsletter.');
+      onNotify('err', (err as Error)?.message || 'Impossible de charger la newsletter.');
     } finally {
       setLoading(false);
     }
@@ -117,10 +155,18 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
     setTag('Actualités');
     setTitle('');
     setIntro('');
-    setBody('');
     setCoverImageUrl('');
-    setImages([]);
-    setButtons([{ label: 'Découvrir sur nodexia.cv', url: 'https://nodexia.cv', style: 'primary' }]);
+    setBlocks([
+      createDefaultTextBlock(''),
+      {
+        id: `btn_${Date.now()}`,
+        type: 'button',
+        label: 'Découvrir sur nodexia.cv',
+        url: 'https://nodexia.cv',
+        style: 'primary',
+        align: 'left',
+      },
+    ]);
     setPublishToWeb(true);
   };
 
@@ -130,13 +176,28 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
     setTag(c.tag || 'Actualités');
     setTitle(c.title);
     setIntro(c.intro);
-    setBody(c.body);
     setCoverImageUrl(c.coverImageUrl || '');
-    setImages(c.images || []);
-    setButtons(c.buttons || []);
+    setBlocks(legacyCampaignToBlocks(c));
     setPublishToWeb(c.publishToWeb !== false);
     setSubTab('composer');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUploadCover = async (file: File) => {
+    setUploadingCover(true);
+    try {
+      const compressed = await compressImageForEmail(file, { maxWidth: 1200, targetMaxBytes: 220 * 1024 });
+      const item = await uploadMediaFile(token, compressed.file);
+      setCoverImageUrl(item.url);
+      onNotify(
+        'ok',
+        `Bannière importée (${formatBytesFr(compressed.originalSize)} → ${formatBytesFr(compressed.compressedSize)})`
+      );
+    } catch (err: unknown) {
+      onNotify('err', (err as Error)?.message || 'Échec de l’import de la bannière.');
+    } finally {
+      setUploadingCover(false);
+    }
   };
 
   const currentPayload = () => ({
@@ -145,10 +206,11 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
     tag: tag.trim(),
     title: title.trim() || subject.trim(),
     intro: intro.trim(),
-    body: body.trim(),
+    body: '',
     coverImageUrl: coverImageUrl.trim(),
-    images: images.filter((i) => i.url.trim()),
-    buttons: buttons.filter((b) => b.label.trim() && b.url.trim()),
+    images: [],
+    buttons: [],
+    blocks,
     publishToWeb,
   });
 
@@ -160,8 +222,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
       setCampaigns(res.campaigns);
       onNotify('ok', `Brouillon ${res.campaign.id} enregistré.`);
     } catch (err: unknown) {
-      const e = err as Error;
-      onNotify('err', e?.message || 'Erreur lors de la sauvegarde.');
+      onNotify('err', (err as Error)?.message || 'Erreur lors de la sauvegarde.');
     } finally {
       setBusyAction(null);
     }
@@ -191,7 +252,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
       !window.confirm(
         count > 0
           ? `Envoyer cette newsletter à ${count} abonné(s) actif(s) depuis newsletter@${BRAND.domain} ?`
-          : 'Aucun abonné actif pour le moment. Publier uniquement sur la page publique nodexia.cv/newsletter ?'
+          : 'Aucun abonné actif. Publier uniquement sur la page publique nodexia.cv/newsletter ?'
       )
     ) {
       return;
@@ -225,24 +286,22 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
       setSubscribers(res.subscribers);
       setNewSubEmail('');
       setNewSubName('');
-      onNotify('ok', 'Abonné ajouté à la liste.');
+      onNotify('ok', 'Abonné ajouté.');
     } catch (err: unknown) {
-      const e2 = err as Error;
-      onNotify('err', e2?.message || 'Ajout impossible.');
+      onNotify('err', (err as Error)?.message || 'Ajout impossible.');
     } finally {
       setAddingSub(false);
     }
   };
 
   const handleDeleteSub = async (email: string) => {
-    if (!window.confirm(`Retirer ${email} de la liste des abonnés ?`)) return;
+    if (!window.confirm(`Retirer ${email} de la liste ?`)) return;
     try {
       const res = await deleteNewsletterSubscriber(token, email);
       setSubscribers(res.subscribers);
       onNotify('ok', `${email} supprimé.`);
     } catch (err: unknown) {
-      const e2 = err as Error;
-      onNotify('err', e2?.message || 'Suppression impossible.');
+      onNotify('err', (err as Error)?.message || 'Suppression impossible.');
     }
   };
 
@@ -263,20 +322,19 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
   };
 
   const handleDeleteCampaign = async (id: string) => {
-    if (!window.confirm('Supprimer cette édition de l’historique (et de la page publique) ?')) return;
+    if (!window.confirm('Supprimer cette édition ?')) return;
     try {
       const res = await deleteNewsletterCampaign(token, id);
       setCampaigns(res.campaigns);
       onNotify('ok', 'Édition supprimée.');
     } catch (err: unknown) {
-      const e2 = err as Error;
-      onNotify('err', e2?.message || 'Suppression impossible.');
+      onNotify('err', (err as Error)?.message || 'Suppression impossible.');
     }
   };
 
   return (
     <div className="space-y-5">
-      {/* KPI & SOUS-ONGLETS */}
+      {/* KPI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="nx-card p-4">
           <div className="text-[11px] font-display font-black uppercase tracking-wider nx-muted">
@@ -312,6 +370,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
         </div>
       </div>
 
+      {/* SOUS-ONGLETS */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           <button
@@ -322,7 +381,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
             }`}
           >
             <Newspaper className="w-3.5 h-3.5" />
-            Créer une newsletter
+            Éditeur Newsletter
           </button>
           <button
             type="button"
@@ -352,13 +411,11 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
           rel="noopener noreferrer"
           className="text-xs font-bold underline nx-muted hover:text-ink"
         >
-          Ouvrir la page publique /newsletter ↗
+          Page publique /newsletter ↗
         </a>
       </div>
 
-      {/* ================================================================= */}
-      {/* SOUS-ONGLET 1 : ÉDITEUR RICHE + APERÇU EN DIRECT                  */}
-      {/* ================================================================= */}
+      {/* COMPOSER VISUEL PAR BLOCS */}
       {subTab === 'composer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form onSubmit={handleBroadcast} className="min-w-0 lg:col-span-7 nx-card p-5 sm:p-6 space-y-4">
@@ -384,13 +441,13 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                   required
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Ex : Découvrez Kazilangu + nos nouvelles offres !"
+                  placeholder="Ex : Découvrez nos dernières nouveautés !"
                   className="nx-input !py-2 !text-sm"
                 />
               </div>
               <div className="min-w-0">
                 <label htmlFor="nl-tag" className="block text-xs font-bold mb-1">
-                  Badge / Étiquette
+                  Badge
                 </label>
                 <input
                   id="nl-tag"
@@ -405,7 +462,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
 
             <div>
               <label htmlFor="nl-title" className="block text-xs font-bold mb-1">
-                Grand titre dans la newsletter *
+                Grand titre *
               </label>
               <input
                 id="nl-title"
@@ -413,23 +470,49 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex : Kazilangu est en ligne — créez votre CV en 2 min !"
+                placeholder="Titre principal affiché en haut de la newsletter"
                 className="nx-input !py-2 !text-sm"
               />
             </div>
 
-            <div>
-              <label htmlFor="nl-cover" className="block text-xs font-bold mb-1">
-                Lien d’image de couverture (URL https://…)
-              </label>
-              <input
-                id="nl-cover"
-                type="url"
-                value={coverImageUrl}
-                onChange={(e) => setCoverImageUrl(e.target.value)}
-                placeholder="https://nodexia.cv/projets/kazilangu/kazilangu-1600.webp"
-                className="nx-input !py-2 !text-sm"
-              />
+            {/* BANNIÈRE DE COUVERTURE AVEC IMPORT PHOTO R2 */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold">Bannière de couverture (optionnel)</label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingCover}
+                  onClick={() => coverInputRef.current?.click()}
+                  className="px-3 py-2 rounded-xl border-2 border-ink bg-sun text-[#151515] text-xs font-black inline-flex items-center gap-1.5"
+                >
+                  {uploadingCover ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4" />
+                  )}
+                  {uploadingCover ? 'Compression…' : 'Importer une bannière'}
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void handleUploadCover(f);
+                  }}
+                />
+                {coverImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCoverImageUrl('')}
+                    className="px-3 py-2 rounded-xl border-2 border-coral text-coral text-xs font-bold"
+                  >
+                    Retirer la bannière
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
@@ -441,166 +524,32 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                 type="text"
                 value={intro}
                 onChange={(e) => setIntro(e.target.value)}
-                placeholder="Une phrase forte qui résume cette édition…"
+                placeholder="Phrase d'introduction courte…"
                 className="nx-input !py-2 !text-sm"
               />
             </div>
 
-            <div>
-              <label htmlFor="nl-body" className="block text-xs font-bold mb-1">
-                Texte principal (sautez une ligne pour chaque paragraphe) *
-              </label>
-              <textarea
-                id="nl-body"
-                rows={6}
-                required
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Rédigez le contenu de votre newsletter ici…"
-                className="nx-input !text-sm resize-y"
-              />
-            </div>
+            {/* ÉDITEUR VISUEL PAR BLOCS (TEXTE, PHOTOS R2 REDIMENSIONNABLES, BOUTONS, DÉPLACEMENT) */}
+            <RichEmailBlockEditor
+              token={token}
+              blocks={blocks}
+              onChange={setBlocks}
+              onNotify={onNotify}
+            />
 
-            {/* BLOCS IMAGES SUPPLÉMENTAIRES */}
-            <div className="pt-3 border-t-2 border-ink/15 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-display font-black uppercase tracking-wider inline-flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4" />
-                  Images additionnelles ({images.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setImages((prev) => [...prev, { url: '', caption: '', linkUrl: '' }])}
-                  className="px-3 py-1 rounded-full border-2 border-ink bg-mist text-xs font-bold inline-flex items-center gap-1 hover:bg-sun hover:text-[#151515]"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Ajouter une image
-                </button>
-              </div>
-              {images.map((im, idx) => (
-                <div key={idx} className="rounded-xl border-2 border-ink/25 bg-mist p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span>Image #{idx + 1}</span>
-                    <button
-                      type="button"
-                      onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-coral underline"
-                    >
-                      Retirer
-                    </button>
-                  </div>
-                  <input
-                    type="url"
-                    value={im.url}
-                    onChange={(e) =>
-                      setImages((prev) => prev.map((x, i) => (i === idx ? { ...x, url: e.target.value } : x)))
-                    }
-                    placeholder="Lien de l'image (https://...)"
-                    className="nx-input !py-1.5 !text-xs"
-                  />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={im.caption || ''}
-                      onChange={(e) =>
-                        setImages((prev) => prev.map((x, i) => (i === idx ? { ...x, caption: e.target.value } : x)))
-                      }
-                      placeholder="Légende (optionnel)"
-                      className="nx-input !py-1.5 !text-xs"
-                    />
-                    <input
-                      type="url"
-                      value={im.linkUrl || ''}
-                      onChange={(e) =>
-                        setImages((prev) => prev.map((x, i) => (i === idx ? { ...x, linkUrl: e.target.value } : x)))
-                      }
-                      placeholder="Lien au clic sur l'image (optionnel)"
-                      className="nx-input !py-1.5 !text-xs"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* BLOCS BOUTONS & LIENS */}
-            <div className="pt-3 border-t-2 border-ink/15 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-display font-black uppercase tracking-wider inline-flex items-center gap-1.5">
-                  <Link2 className="w-4 h-4" />
-                  Boutons d’action ({buttons.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setButtons((prev) => [...prev, { label: '', url: 'https://', style: 'primary' }])
-                  }
-                  className="px-3 py-1 rounded-full border-2 border-ink bg-mist text-xs font-bold inline-flex items-center gap-1 hover:bg-mint hover:text-[#151515]"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Ajouter un bouton
-                </button>
-              </div>
-              {buttons.map((b, idx) => (
-                <div key={idx} className="rounded-xl border-2 border-ink/25 bg-mist p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span>Bouton #{idx + 1}</span>
-                    <button
-                      type="button"
-                      onClick={() => setButtons((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-coral underline"
-                    >
-                      Retirer
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input
-                      type="text"
-                      value={b.label}
-                      onChange={(e) =>
-                        setButtons((prev) => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
-                      }
-                      placeholder="Texte du bouton"
-                      className="nx-input !py-1.5 !text-xs sm:col-span-4"
-                    />
-                    <input
-                      type="url"
-                      value={b.url}
-                      onChange={(e) =>
-                        setButtons((prev) => prev.map((x, i) => (i === idx ? { ...x, url: e.target.value } : x)))
-                      }
-                      placeholder="Lien https://..."
-                      className="nx-input !py-1.5 !text-xs sm:col-span-5"
-                    />
-                    <select
-                      value={b.style || 'primary'}
-                      onChange={(e) =>
-                        setButtons((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, style: e.target.value as 'primary' | 'secondary' } : x
-                          )
-                        )
-                      }
-                      className="nx-input !py-1.5 !text-xs sm:col-span-3"
-                    >
-                      <option value="primary">Principal</option>
-                      <option value="secondary">Secondaire</option>
-                    </select>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer pt-2">
+            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={publishToWeb}
                 onChange={(e) => setPublishToWeb(e.target.checked)}
                 className="w-4 h-4 accent-sun"
               />
-              <span>Publier aussi cette édition dans l’archive publique (nodexia.cv/newsletter)</span>
+              <span>Publier aussi sur la page publique nodexia.cv/newsletter</span>
             </label>
 
-            {/* ENVOI TEST */}
+            {/* TEST */}
             <div className="rounded-2xl border-2 border-ink/25 bg-mist p-3.5 space-y-2">
-              <div className="text-xs font-bold">Tester le rendu dans votre boîte avant envoi global :</div>
+              <div className="text-xs font-bold">Tester le rendu dans votre boîte mail avant envoi global :</div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="email"
@@ -620,8 +569,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
               </div>
             </div>
 
-            {/* ACTIONS PRINCIPALES */}
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <button
                 type="button"
                 disabled={busyAction !== null}
@@ -644,11 +592,11 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
             </div>
           </form>
 
-          {/* APERÇU EN DIRECT DU MAIL */}
+          {/* APERÇU RÉEL DE L'E-MAIL */}
           <div className="min-w-0 lg:col-span-5 space-y-2.5 lg:sticky lg:top-28">
             <div className="text-xs font-display font-black uppercase tracking-wider inline-flex items-center gap-1.5 nx-muted">
               <Eye className="w-4 h-4" />
-              Aperçu réel de l’e-mail
+              Aperçu réel (Gmail / Outlook / Mobile)
             </div>
             <div className="rounded-2xl border-[3px] border-[#161616] overflow-hidden bg-white text-[#161616] shadow-lg">
               <div className="bg-[#131314] px-5 py-4 border-b-4 border-[#FFC857] flex items-center justify-between gap-2">
@@ -669,59 +617,23 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                 {coverImageUrl && (
                   <img
                     src={coverImageUrl}
-                    alt="Couverture"
+                    alt="Bannière"
                     className="w-full rounded-xl border-2 border-[#161616] object-cover max-h-52"
                   />
                 )}
                 <p className="font-bold text-xs">Bonjour Prénom,</p>
                 {intro && <p className="font-bold text-sm leading-relaxed">{intro}</p>}
-                <div className="text-xs leading-relaxed text-[#27272A] whitespace-pre-wrap">
-                  {body || 'Votre texte apparaîtra ici en temps réel…'}
-                </div>
-
-                {images
-                  .filter((i) => i.url.trim())
-                  .map((im, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <img
-                        src={im.url}
-                        alt={im.caption || 'Visuel'}
-                        className="w-full rounded-xl border border-[#E4E4E7] object-cover max-h-44"
-                      />
-                      {im.caption && <p className="text-[11px] text-[#52525B] italic">{im.caption}</p>}
-                    </div>
-                  ))}
-
-                {buttons.filter((b) => b.label.trim() && b.url.trim()).length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    {buttons
-                      .filter((b) => b.label.trim() && b.url.trim())
-                      .map((b, idx) => (
-                        <span
-                          key={idx}
-                          className={`inline-block px-4 py-2 rounded-full border-2 border-[#161616] text-xs font-extrabold ${
-                            b.style === 'secondary'
-                              ? 'bg-white text-[#161616]'
-                              : 'bg-[#FFC857] text-[#151515]'
-                          }`}
-                        >
-                          {b.label}
-                        </span>
-                      ))}
-                  </div>
-                )}
+                <RichBlocksPreview blocks={blocks} />
               </div>
               <div className="bg-[#F6F4F0] px-5 py-3 border-t border-[#E2DED6] text-[10px] text-[#52525B]">
-                Envoyé par newsletter@{BRAND.domain} · Lien de désinscription automatique inclus
+                Envoyé par newsletter@{BRAND.domain} · Désinscription en 1 clic incluse
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* SOUS-ONGLET 2 : LISTE DES ABONNÉS INSCRITS PAR E-MAIL             */}
-      {/* ================================================================= */}
+      {/* ABONNÉS */}
       {subTab === 'subscribers' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form onSubmit={handleAddSub} className="min-w-0 lg:col-span-4 nx-card p-5 space-y-3">
@@ -729,33 +641,21 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
               <UserPlus className="w-4 h-4" />
               Ajouter un abonné
             </h2>
-            <div>
-              <label htmlFor="sub-email" className="block text-xs font-bold mb-1">
-                E-mail *
-              </label>
-              <input
-                id="sub-email"
-                type="email"
-                required
-                value={newSubEmail}
-                onChange={(e) => setNewSubEmail(e.target.value)}
-                placeholder="client@exemple.com"
-                className="nx-input !py-2 !text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="sub-name" className="block text-xs font-bold mb-1">
-                Nom / Prénom (optionnel)
-              </label>
-              <input
-                id="sub-name"
-                type="text"
-                value={newSubName}
-                onChange={(e) => setNewSubName(e.target.value)}
-                placeholder="Ex : Sarah"
-                className="nx-input !py-2 !text-sm"
-              />
-            </div>
+            <input
+              type="email"
+              required
+              value={newSubEmail}
+              onChange={(e) => setNewSubEmail(e.target.value)}
+              placeholder="client@exemple.com *"
+              className="nx-input !py-2 !text-sm"
+            />
+            <input
+              type="text"
+              value={newSubName}
+              onChange={(e) => setNewSubName(e.target.value)}
+              placeholder="Prénom (optionnel)"
+              className="nx-input !py-2 !text-sm"
+            />
             <button type="submit" disabled={addingSub} className="nx-btn nx-btn-primary w-full !py-2.5 !text-xs">
               <Plus className="w-4 h-4" />
               {addingSub ? 'Ajout…' : 'Ajouter à la liste'}
@@ -767,7 +667,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
               className="nx-btn nx-btn-ghost w-full !py-2.5 !text-xs disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
-              Exporter en CSV ({subscribers.length})
+              Exporter CSV ({subscribers.length})
             </button>
           </form>
 
@@ -778,17 +678,14 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                 type="search"
                 value={subSearch}
                 onChange={(e) => setSubSearch(e.target.value)}
-                placeholder="Rechercher un abonné par e-mail ou nom…"
+                placeholder="Rechercher un abonné…"
                 className="nx-input !py-2 !pl-9 !text-sm"
               />
             </div>
-
             {loading ? (
               <p className="text-xs nx-muted">Chargement…</p>
             ) : filteredSubscribers.length === 0 ? (
-              <p className="text-sm nx-muted text-center py-8">
-                Aucun abonné trouvé. Toute inscription depuis nodexia.cv/newsletter apparaîtra ici automatiquement.
-              </p>
+              <p className="text-sm nx-muted text-center py-8">Aucun abonné trouvé.</p>
             ) : (
               <div className="space-y-2">
                 {filteredSubscribers.map((s) => (
@@ -800,7 +697,7 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                       <div className="font-bold text-sm break-all">{s.email}</div>
                       <div className="nx-muted text-[11px]">
                         {s.name ? `${s.name} · ` : ''}
-                        Source : {s.source} · {formatDateFr(s.subscribedAt)}
+                        {s.source} · {formatDateFr(s.subscribedAt)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -815,7 +712,6 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
                         type="button"
                         onClick={() => void handleDeleteSub(s.email)}
                         className="p-1.5 rounded-lg border border-coral text-coral hover:bg-coral hover:text-[#151515]"
-                        title="Supprimer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -828,53 +724,48 @@ export default function NewsletterAdminPanel({ token, onNotify }: Props) {
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* SOUS-ONGLET 3 : HISTORIQUE & BROUILLONS                           */}
-      {/* ================================================================= */}
+      {/* HISTORIQUE */}
       {subTab === 'history' && (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {campaigns.length === 0 ? (
-            <div className="nx-card p-10 text-center text-sm nx-muted">
+            <div className="md:col-span-2 nx-card p-10 text-center text-sm nx-muted">
               Aucune édition enregistrée pour le moment.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {campaigns.map((c) => (
-                <div key={c.id} className="nx-card p-4 sm:p-5 flex flex-col justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full border-2 border-ink text-[10px] font-black uppercase ${
-                          c.status === 'sent' ? 'bg-mint text-[#151515]' : 'bg-sun text-[#151515]'
-                        }`}
-                      >
-                        {c.status === 'sent' ? `Envoyée (${c.sentCount})` : 'Brouillon'}
-                      </span>
-                      <span className="text-[11px] nx-muted">{formatDateFr(c.sentAt || c.updatedAt)}</span>
-                    </div>
-                    <h3 className="font-display font-black text-base">{c.title}</h3>
-                    <p className="text-xs nx-muted">Objet : {c.subject}</p>
-                    <p className="text-xs nx-muted line-clamp-2">{c.body}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-ink/15 text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => loadCampaignIntoComposer(c, c.status === 'sent')}
-                      className="px-3 py-1.5 rounded-lg border-2 border-ink bg-mist hover:bg-ink hover:text-paper"
+            campaigns.map((c) => (
+              <div key={c.id} className="nx-card p-4 sm:p-5 flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border-2 border-ink text-[10px] font-black uppercase ${
+                        c.status === 'sent' ? 'bg-mint text-[#151515]' : 'bg-sun text-[#151515]'
+                      }`}
                     >
-                      {c.status === 'sent' ? 'Dupliquer' : 'Continuer'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteCampaign(c.id)}
-                      className="ml-auto px-3 py-1.5 rounded-lg border-2 border-coral text-coral bg-mist hover:bg-coral hover:text-[#151515]"
-                    >
-                      Supprimer
-                    </button>
+                      {c.status === 'sent' ? `Envoyée (${c.sentCount})` : 'Brouillon'}
+                    </span>
+                    <span className="text-[11px] nx-muted">{formatDateFr(c.sentAt || c.updatedAt)}</span>
                   </div>
+                  <h3 className="font-display font-black text-base">{c.title}</h3>
+                  <p className="text-xs nx-muted">Objet : {c.subject}</p>
                 </div>
-              ))}
-            </div>
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-ink/15 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => loadCampaignIntoComposer(c, c.status === 'sent')}
+                    className="px-3 py-1.5 rounded-lg border-2 border-ink bg-mist hover:bg-ink hover:text-paper"
+                  >
+                    {c.status === 'sent' ? 'Dupliquer' : 'Continuer'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteCampaign(c.id)}
+                    className="ml-auto px-3 py-1.5 rounded-lg border-2 border-coral text-coral bg-mist hover:bg-coral hover:text-[#151515]"
+                  >
+                    Supprimer
+                  </button>
+                </div>
+              </div>
+            ))
           )}
         </div>
       )}

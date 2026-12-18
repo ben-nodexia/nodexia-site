@@ -233,9 +233,83 @@ export default function NewsletterPage() {
 
                   {ed.intro && <p className="text-base font-bold leading-relaxed">{ed.intro}</p>}
 
-                  <div className="text-sm sm:text-base leading-relaxed nx-muted whitespace-pre-wrap">
-                    {ed.body}
-                  </div>
+                  {ed.blocks && ed.blocks.length > 0 ? (
+                    <div className="space-y-4">
+                      {ed.blocks.map((blk) => {
+                        if (blk.type === 'text') {
+                          return (
+                            <div key={blk.id} className={blk.align === 'center' ? 'text-center space-y-1.5' : 'space-y-1.5'}>
+                              {blk.heading && <h4 className="font-display font-black text-xl">{blk.heading}</h4>}
+                              {blk.text && (
+                                <p className="text-sm sm:text-base leading-relaxed nx-muted whitespace-pre-wrap">
+                                  {blk.text}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (blk.type === 'image') {
+                          const alignCls =
+                            blk.align === 'left'
+                              ? 'items-start text-left'
+                              : blk.align === 'right'
+                              ? 'items-end text-right'
+                              : 'items-center text-center';
+                          const imgEl = (
+                            <img
+                              src={blk.url}
+                              alt={blk.caption || ed.title}
+                              loading="lazy"
+                              style={{ width: `${blk.widthPct}%` }}
+                              className={`max-w-full h-auto border-2 border-ink ${
+                                blk.rounded !== false ? 'rounded-2xl' : 'rounded-none'
+                              }`}
+                            />
+                          );
+                          return (
+                            <figure key={blk.id} className={`flex flex-col ${alignCls}`}>
+                              {blk.linkUrl ? (
+                                <a href={blk.linkUrl} target="_blank" rel="noopener noreferrer" className="w-full flex flex-col inherit">
+                                  {imgEl}
+                                </a>
+                              ) : (
+                                imgEl
+                              )}
+                              {blk.caption && <figcaption className="mt-1.5 text-xs nx-muted italic">{blk.caption}</figcaption>}
+                            </figure>
+                          );
+                        }
+                        if (blk.type === 'button') {
+                          const jc =
+                            blk.align === 'center'
+                              ? 'justify-center'
+                              : blk.align === 'right'
+                              ? 'justify-end'
+                              : 'justify-start';
+                          return (
+                            <div key={blk.id} className={`flex ${jc}`}>
+                              <a
+                                href={blk.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`nx-btn !py-2.5 !px-5 !text-xs ${
+                                  blk.style === 'secondary' ? 'nx-btn-ghost' : 'nx-btn-primary'
+                                }`}
+                              >
+                                <span>{blk.label}</span>
+                                <ArrowUpRight className="w-4 h-4" />
+                              </a>
+                            </div>
+                          );
+                        }
+                        return <hr key={blk.id} className="border-t-2 border-ink/20" />;
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-sm sm:text-base leading-relaxed nx-muted whitespace-pre-wrap">
+                      {ed.body}
+                    </div>
+                  )}
 
                   {ed.images && ed.images.length > 0 && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
