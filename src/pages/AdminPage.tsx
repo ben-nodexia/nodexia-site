@@ -9,6 +9,7 @@ import {
   LogOut,
   Mail,
   MailOpen,
+  Megaphone,
   MessageCircle,
   PenSquare,
   Plus,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
+import NewsletterManager from '../components/NewsletterManager';
 import { BRAND } from '../lib/brand';
 import {
   createOrder,
@@ -47,7 +49,7 @@ import {
   type OrderStatus,
 } from '../lib/mailApi';
 
-type MainTab = 'orders' | 'inbox' | 'compose' | 'mailboxes';
+type MainTab = 'orders' | 'inbox' | 'compose' | 'newsletter' | 'mailboxes';
 type FilterMode = 'all' | 'unread' | 'inbound' | 'outbound' | 'archived';
 
 const SERVICE_PRESETS = [
@@ -202,7 +204,7 @@ export default function AdminPage() {
           );
         }
         if (activeSession.role === 'mailbox' && activeSession.mailbox) {
-          setTab((prev) => (prev === 'orders' || prev === 'mailboxes' ? 'inbox' : prev));
+          setTab((prev) => (prev === 'orders' || prev === 'mailboxes' || prev === 'newsletter' ? 'inbox' : prev));
           setSelectedMailbox(activeSession.mailbox);
           setComposeFrom(activeSession.mailbox);
           setReplyFromBox(activeSession.mailbox);
@@ -821,6 +823,19 @@ export default function AdminPage() {
             <PenSquare className="w-3.5 h-3.5" />
             <span>Écrire</span>
           </button>
+
+          {session.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setTab('newsletter')}
+              className={`px-3.5 py-2 rounded-full border-[3px] border-ink text-xs font-display font-black uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                tab === 'newsletter' ? 'bg-coral text-[#151515]' : 'bg-mist text-ink hover:bg-paper'
+              }`}
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>Newsletter</span>
+            </button>
+          )}
 
           {session.role === 'admin' && (
             <button
@@ -1761,6 +1776,18 @@ export default function AdminPage() {
               {sendingCompose ? 'Envoi en cours…' : `Envoyer depuis ${composeFrom}@${session.domain}`}
             </button>
           </form>
+        )}
+
+        {/* ================================================================= */}
+        {/* ONGLET 4 : GESTION NEWSLETTER (ABONNÉS + CAMPAGNES RICHES)        */}
+        {/* ================================================================= */}
+        {tab === 'newsletter' && session.role === 'admin' && (
+          <NewsletterManager
+            token={session.token}
+            domain={session.domain}
+            mailboxes={mailboxes}
+            onNotify={notify}
+          />
         )}
 
         {/* ================================================================= */}

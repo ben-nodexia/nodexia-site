@@ -11,6 +11,7 @@ const navLinks = [
   { label: 'Tarifs', href: '#tarifs' },
   { label: 'Projets', href: '#projets' },
   { label: 'Pourquoi nous', href: '#pourquoi' },
+  { label: 'Newsletter', href: '/newsletter' },
   { label: 'FAQ', href: '#faq' },
   { label: 'Contact', href: '#contact' },
 ];

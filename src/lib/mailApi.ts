@@ -297,3 +297,118 @@ export async function fetchWorkerHealth() {
     accessKeyConfigured: boolean;
   }>('/health');
 }
+
+export interface NewsletterSubscriber {
+  email: string;
+  name: string;
+  status: 'active' | 'unsubscribed';
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewsletterCampaign {
+  id: string;
+  key: string;
+  fromAddress: string;
+  subject: string;
+  title: string;
+  preheader: string;
+  bodyText: string;
+  heroImageUrl?: string;
+  heroImageAlt?: string;
+  heroImageLink?: string;
+  secondaryImageUrl?: string;
+  secondaryImageLink?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
+  totalTargets: number;
+  sentCount: number;
+  failedCount: number;
+  sentAt: string;
+}
+
+export async function subscribeNewsletterPublic(payload: {
+  email: string;
+  name?: string;
+  source?: string;
+  site_web?: string;
+}) {
+  return apiRequest<{ ok: boolean; subscribed?: boolean; alreadySubscribed?: boolean; email?: string }>(
+    '/api/public/newsletter/subscribe',
+    { method: 'POST', body: payload }
+  );
+}
+
+export async function unsubscribeNewsletterPublic(payload: { email: string; token?: string }) {
+  return apiRequest<{ ok: boolean; unsubscribed: boolean; email: string }>(
+    '/api/public/newsletter/unsubscribe',
+    { method: 'POST', body: payload }
+  );
+}
+
+export async function fetchNewsletterSubscribers(token: string) {
+  return apiRequest<{
+    ok: boolean;
+    subscribers: NewsletterSubscriber[];
+    activeCount: number;
+    totalCount: number;
+  }>('/api/newsletter/subscribers', { token });
+}
+
+export async function addNewsletterSubscriber(
+  token: string,
+  payload: { email: string; name?: string }
+) {
+  return apiRequest<{ ok: boolean; subscribers: NewsletterSubscriber[]; activeCount: number }>(
+    '/api/newsletter/subscribers',
+    { method: 'POST', token, body: payload }
+  );
+}
+
+export async function deleteNewsletterSubscriber(token: string, email: string) {
+  return apiRequest<{ ok: boolean; subscribers: NewsletterSubscriber[]; activeCount: number }>(
+    `/api/newsletter/subscribers?email=${encodeURIComponent(email)}`,
+    { method: 'DELETE', token }
+  );
+}
+
+export async function fetchNewsletterCampaigns(token: string) {
+  return apiRequest<{ ok: boolean; campaigns: NewsletterCampaign[] }>(
+    '/api/newsletter/campaigns',
+    { token }
+  );
+}
+
+export async function sendNewsletterCampaign(
+  token: string,
+  payload: {
+    fromMailbox?: string;
+    subject: string;
+    title: string;
+    preheader?: string;
+    bodyText: string;
+    heroImageUrl?: string;
+    heroImageAlt?: string;
+    heroImageLink?: string;
+    secondaryImageUrl?: string;
+    secondaryImageLink?: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    secondaryCtaLabel?: string;
+    secondaryCtaUrl?: string;
+    testEmail?: string;
+  }
+) {
+  return apiRequest<{
+    ok: boolean;
+    mode: 'test' | 'broadcast';
+    to?: string;
+    from?: string;
+    campaign?: NewsletterCampaign;
+    sentCount?: number;
+    failedCount?: number;
+  }>('/api/newsletter/send', { method: 'POST', token, body: payload });
+}

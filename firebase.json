@@ -13,6 +13,14 @@
         "destination": "/index.html"
       },
       {
+        "source": "/newsletter",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/newsletter/**",
+        "destination": "/index.html"
+      },
+      {
         "source": "/admin",
         "destination": "/index.html"
       },
@@ -31,7 +39,7 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(png|ico|svg|webmanifest)",
+        "source": "**/*.@(png|ico|svg|webp|webmanifest)",
         "headers": [
           {
             "key": "Cache-Control",

@@ -5,9 +5,11 @@ import App from "./App";
 import KivuStore from "./pages/KivuStore";
 import CeiUcb from "./pages/CeiUcb";
 import Mboka from "./pages/Mboka";
+import Kazilangu from "./pages/Kazilangu";
+import NewsletterPage from "./pages/NewsletterPage";
 import AdminPage from "./pages/AdminPage";
 
-// Sous-domaine admin.nodexia.cv (ou mail.nodexia.cv, /admin, /mail) -> Portail Admin (Commandes + 20 boîtes mail).
+// Sous-domaine admin.nodexia.cv (+ /admin, /mail), pages projet (/projets/*) et /newsletter.
 const path = window.location.pathname.replace(/\/+$/, "");
 const host = window.location.hostname.toLowerCase();
 const isAdminPortal =
@@ -20,6 +22,10 @@ const isAdminPortal =
 
 const Page = isAdminPortal
   ? AdminPage
+  : path === "/newsletter"
+  ? NewsletterPage
+  : path === "/projets/kazilangu"
+  ? Kazilangu
   : path === "/projets/kivu-store"
   ? KivuStore
   : path === "/projets/cei-ucb"
